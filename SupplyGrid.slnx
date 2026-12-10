@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SupplyGrid.Api/SupplyGrid.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SupplyGrid.Tests/SupplyGrid.Tests.csproj" />
+  </Folder>
+</Solution>
