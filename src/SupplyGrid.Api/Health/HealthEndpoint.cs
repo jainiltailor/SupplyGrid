@@ -5,8 +5,8 @@ namespace SupplyGrid.Api.Health;
 
 public static class HealthEndpoint
 {
-    public const string HealthyMessage = "The API is running";
-    public const string UnhealthyMessage = "The API has a problem";
+    public const string HealthyMessage = "API and the database are working";
+    public const string UnhealthyMessage = "API can't reach the database";
 
     public static void MapHealthEndpoint(this IEndpointRouteBuilder app)
     {
