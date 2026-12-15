@@ -1,4 +1,7 @@
 # SupplyGrid
+
+[![CI](https://github.com/jainiltailor/SupplyGrid/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jainiltailor/SupplyGrid/actions/workflows/ci.yml)
+
 Inventory and order platform built with .NET, SQL Server and Azure
 
 ## Run it locally
