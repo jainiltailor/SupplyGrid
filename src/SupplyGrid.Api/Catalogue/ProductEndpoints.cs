@@ -35,7 +35,7 @@ public static class ProductEndpoints
         return product is null ? TypedResults.NotFound() : TypedResults.Ok(ProductResponse.From(product));
     }
 
-    private static async Task<Results<Created<ProductResponse>, ValidationProblem>> CreateProduct(
+    private static async Task<Results<Created<ProductResponse>, ValidationProblem, ProblemHttpResult>> CreateProduct(
         CreateProductRequest request, SupplyGridDbContext db, CancellationToken cancellationToken)
     {
         var errors = ProductRules.Validate(request);
@@ -44,14 +44,34 @@ public static class ProductEndpoints
             return TypedResults.ValidationProblem(errors, title: "The product is not valid.");
         }
 
-        var product = new Product(
-            ProductRules.NormaliseCode(request.Code),
-            ProductRules.NormaliseName(request.Name),
-            request.Price!.Value);
+        var code = ProductRules.NormaliseCode(request.Code);
 
+        // Fast path: gives a clear answer in the usual case without trying to save.
+        if (await db.Products.AnyAsync(p => p.Code == code, cancellationToken))
+        {
+            return DuplicateCode(code);
+        }
+
+        var product = new Product(code, ProductRules.NormaliseName(request.Name), request.Price!.Value);
         db.Products.Add(product);
-        await db.SaveChangesAsync(cancellationToken);
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
+        {
+            // Two requests with the same code both passed the check above at the same moment.
+            // The unique index let only one of them save, so this one gets the same answer.
+            return DuplicateCode(code);
+        }
 
         return TypedResults.Created($"/products/{product.Id}", ProductResponse.From(product));
     }
+
+    private static ProblemHttpResult DuplicateCode(string code) =>
+        TypedResults.Problem(
+            title: "The product code is already in use.",
+            detail: $"A product with code {code} already exists. Product codes must be unique.",
+            statusCode: StatusCodes.Status409Conflict);
 }

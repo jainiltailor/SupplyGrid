@@ -44,6 +44,9 @@ namespace SupplyGrid.Api.Database.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("Code")
+                        .IsUnique();
+
                     b.ToTable("Products", (string)null);
                 });
 #pragma warning restore 612, 618
