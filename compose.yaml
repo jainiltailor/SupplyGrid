@@ -20,7 +20,8 @@ services:
       dockerfile: src/SupplyGrid.Api/Dockerfile
     environment:
       ASPNETCORE_ENVIRONMENT: Development
-      ConnectionStrings__Database: "Server=db;Database=master;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;Connect Timeout=5"
+      ConnectionStrings__Database: "Server=db;Database=SupplyGrid;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;Connect Timeout=5"
+      Database__MigrateOnStartup: "true"
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
