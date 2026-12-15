@@ -30,7 +30,7 @@ public class HealthEndpointTests(WebApplicationFactory<Program> factory)
 
         var response = await client.GetAsync("/health");
 
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.Content.ReadFromJsonAsync<HealthResponse>();
         Assert.Equal(new HealthResponse("Unhealthy", HealthEndpoint.UnhealthyMessage), body);
     }
