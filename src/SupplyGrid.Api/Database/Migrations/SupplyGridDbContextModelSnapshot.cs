@@ -65,7 +65,10 @@ namespace SupplyGrid.Api.Database.Migrations
 
                     b.HasIndex("ProductId");
 
-                    b.ToTable("StockLevels", (string)null);
+                    b.ToTable("StockLevels", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_StockLevels_Quantity_NotNegative", "[Quantity] >= 0");
+                        });
                 });
 
             modelBuilder.Entity("SupplyGrid.Api.Inventory.Warehouse", b =>
