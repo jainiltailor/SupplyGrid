@@ -1,11 +1,16 @@
 using Microsoft.EntityFrameworkCore;
 using SupplyGrid.Api.Catalogue;
+using SupplyGrid.Api.Inventory;
 
 namespace SupplyGrid.Api.Database;
 
 public class SupplyGridDbContext(DbContextOptions<SupplyGridDbContext> options) : DbContext(options)
 {
     public DbSet<Product> Products => Set<Product>();
+
+    public DbSet<Warehouse> Warehouses => Set<Warehouse>();
+
+    public DbSet<StockLevel> StockLevels => Set<StockLevel>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
