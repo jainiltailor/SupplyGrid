@@ -49,6 +49,83 @@ namespace SupplyGrid.Api.Database.Migrations
 
                     b.ToTable("Products", (string)null);
                 });
+
+            modelBuilder.Entity("SupplyGrid.Api.Inventory.StockLevel", b =>
+                {
+                    b.Property<Guid>("WarehouseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.HasKey("WarehouseId", "ProductId");
+
+                    b.HasIndex("ProductId");
+
+                    b.ToTable("StockLevels", (string)null);
+                });
+
+            modelBuilder.Entity("SupplyGrid.Api.Inventory.Warehouse", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.ToTable("Warehouses", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("0197f0a0-0000-7000-8000-000000000001"),
+                            Code = "NTH",
+                            Name = "North warehouse"
+                        },
+                        new
+                        {
+                            Id = new Guid("0197f0a0-0000-7000-8000-000000000002"),
+                            Code = "MID",
+                            Name = "Midlands warehouse"
+                        },
+                        new
+                        {
+                            Id = new Guid("0197f0a0-0000-7000-8000-000000000003"),
+                            Code = "STH",
+                            Name = "South warehouse"
+                        });
+                });
+
+            modelBuilder.Entity("SupplyGrid.Api.Inventory.StockLevel", b =>
+                {
+                    b.HasOne("SupplyGrid.Api.Catalogue.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SupplyGrid.Api.Inventory.Warehouse", null)
+                        .WithMany()
+                        .HasForeignKey("WarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
 #pragma warning restore 612, 618
         }
     }

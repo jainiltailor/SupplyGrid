@@ -1,6 +1,7 @@
 using SupplyGrid.Api.Catalogue;
 using SupplyGrid.Api.Database;
 using SupplyGrid.Api.Health;
+using SupplyGrid.Api.Inventory;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -32,5 +33,6 @@ await app.MigrateDatabaseIfEnabledAsync();
 
 app.MapHealthEndpoint();
 app.MapProductEndpoints();
+app.MapStockEndpoints();
 
 app.Run();
