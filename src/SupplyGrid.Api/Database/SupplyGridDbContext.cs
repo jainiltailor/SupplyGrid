@@ -12,6 +12,8 @@ public class SupplyGridDbContext(DbContextOptions<SupplyGridDbContext> options) 
 
     public DbSet<StockLevel> StockLevels => Set<StockLevel>();
 
+    public DbSet<Reservation> Reservations => Set<Reservation>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         // Picks up every IEntityTypeConfiguration in this project, such as ProductConfiguration.

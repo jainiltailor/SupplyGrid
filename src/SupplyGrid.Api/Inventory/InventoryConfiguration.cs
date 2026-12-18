@@ -21,14 +21,22 @@ public class WarehouseConfiguration : IEntityTypeConfiguration<Warehouse>
 public class StockLevelConfiguration : IEntityTypeConfiguration<StockLevel>
 {
     public const string QuantityNeverBelowZero = "CK_StockLevels_Quantity_NotNegative";
+    public const string ReservedNeverBelowZero = "CK_StockLevels_Reserved_NotNegative";
+    public const string ReservedNeverAboveQuantity = "CK_StockLevels_Reserved_NotAboveQuantity";
 
     public void Configure(EntityTypeBuilder<StockLevel> stock)
     {
         // The last line of defence: SQL Server refuses any insert or update that would leave a
         // stock level below zero, whatever code, script or person tries it. Reservations in task 6
         // take stock away, so this guarantees a bug there fails loudly instead of overselling.
+        // The same goes for reservations: SQL Server refuses to reserve more than the warehouse holds,
+        // so even a bug in the reservation code cannot promise stock that does not exist.
         stock.ToTable("StockLevels", table =>
-            table.HasCheckConstraint(QuantityNeverBelowZero, "[Quantity] >= 0"));
+        {
+            table.HasCheckConstraint(QuantityNeverBelowZero, "[Quantity] >= 0");
+            table.HasCheckConstraint(ReservedNeverBelowZero, "[Reserved] >= 0");
+            table.HasCheckConstraint(ReservedNeverAboveQuantity, "[Reserved] <= [Quantity]");
+        });
 
         // One row per warehouse and product: the pair is the key, so a second row for the same pair is refused.
         stock.HasKey(s => new { s.WarehouseId, s.ProductId });

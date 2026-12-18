@@ -24,7 +24,7 @@ public class StockDatabaseTests(SqlServerFixture database) : DatabaseTestBase(da
         var stock = await Client.GetFromJsonAsync<WarehouseStockResponse>("/warehouses/NTH/stock");
         Assert.Equal("NTH", stock!.WarehouseCode);
         Assert.Equal(
-            [new StockLineResponse("BOWL-001", "Pasta bowl", 5), new StockLineResponse("MUG-001", "Stoneware mug", 50)],
+            [new StockLineResponse("BOWL-001", "Pasta bowl", 5, 0, 5), new StockLineResponse("MUG-001", "Stoneware mug", 50, 0, 50)],
             stock.Lines);
     }
 
@@ -37,10 +37,10 @@ public class StockDatabaseTests(SqlServerFixture database) : DatabaseTestBase(da
 
         var stock = await Client.GetFromJsonAsync<ProductStockResponse>($"/products/{mug.Id}/stock");
 
-        Assert.Equal(110, stock!.TotalQuantity);
+        Assert.Equal((110, 0, 110), (stock!.TotalQuantity, stock.TotalReserved, stock.TotalAvailable));
         Assert.Equal(
-            [("MID", 0), ("NTH", 50), ("STH", 60)],
-            stock.Warehouses.Select(w => (w.WarehouseCode, w.Quantity)));
+            [("MID", 0, 0), ("NTH", 50, 50), ("STH", 60, 60)],
+            stock.Warehouses.Select(w => (w.WarehouseCode, w.Quantity, w.Available)));
     }
 
     [Fact]
@@ -75,6 +75,22 @@ public class StockDatabaseTests(SqlServerFixture database) : DatabaseTestBase(da
         Assert.Equal(547, exception.Number);
         Assert.Contains(StockLevelConfiguration.QuantityNeverBelowZero, exception.Message);
         Assert.Equal(10, await Database.WithDbAsync(db => db.StockLevels.Select(s => s.Quantity).SingleAsync()));
+    }
+
+    [Theory]
+    [InlineData("UPDATE StockLevels SET Reserved = 11")]
+    [InlineData("UPDATE StockLevels SET Reserved = -1")]
+    [InlineData("UPDATE StockLevels SET Reserved = 5, Quantity = 4")]
+    public async Task The_database_refuses_to_reserve_more_than_the_warehouse_holds(string sql)
+    {
+        await CreateProductAsync("MUG-001");
+        await ReceiveAsync("NTH", "MUG-001", 10);
+
+        var exception = await Assert.ThrowsAsync<SqlException>(() => Database.WithDbAsync(db => db.Database.ExecuteSqlRawAsync(sql)));
+
+        Assert.Equal(547, exception.Number);
+        var level = await Database.WithDbAsync(db => db.StockLevels.AsNoTracking().SingleAsync());
+        Assert.Equal((10, 0), (level.Quantity, level.Reserved));
     }
 
     private async Task<ReceiveStockResponse> ReceiveAsync(string warehouseCode, string productCode, int quantity)

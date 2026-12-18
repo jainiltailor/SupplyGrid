@@ -50,6 +50,44 @@ namespace SupplyGrid.Api.Database.Migrations
                     b.ToTable("Products", (string)null);
                 });
 
+            modelBuilder.Entity("SupplyGrid.Api.Inventory.Reservation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("ReleasedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<Guid>("WarehouseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("WarehouseId");
+
+                    b.ToTable("Reservations", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Reservations_Quantity_Positive", "[Quantity] > 0");
+                        });
+                });
+
             modelBuilder.Entity("SupplyGrid.Api.Inventory.StockLevel", b =>
                 {
                     b.Property<Guid>("WarehouseId")
@@ -61,6 +99,9 @@ namespace SupplyGrid.Api.Database.Migrations
                     b.Property<int>("Quantity")
                         .HasColumnType("int");
 
+                    b.Property<int>("Reserved")
+                        .HasColumnType("int");
+
                     b.HasKey("WarehouseId", "ProductId");
 
                     b.HasIndex("ProductId");
@@ -68,6 +109,10 @@ namespace SupplyGrid.Api.Database.Migrations
                     b.ToTable("StockLevels", null, t =>
                         {
                             t.HasCheckConstraint("CK_StockLevels_Quantity_NotNegative", "[Quantity] >= 0");
+
+                            t.HasCheckConstraint("CK_StockLevels_Reserved_NotAboveQuantity", "[Reserved] <= [Quantity]");
+
+                            t.HasCheckConstraint("CK_StockLevels_Reserved_NotNegative", "[Reserved] >= 0");
                         });
                 });
 
@@ -113,6 +158,21 @@ namespace SupplyGrid.Api.Database.Migrations
                             Code = "STH",
                             Name = "South warehouse"
                         });
+                });
+
+            modelBuilder.Entity("SupplyGrid.Api.Inventory.Reservation", b =>
+                {
+                    b.HasOne("SupplyGrid.Api.Catalogue.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SupplyGrid.Api.Inventory.Warehouse", null)
+                        .WithMany()
+                        .HasForeignKey("WarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("SupplyGrid.Api.Inventory.StockLevel", b =>
