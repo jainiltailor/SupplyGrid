@@ -16,6 +16,9 @@ public class ReservationConfiguration : IEntityTypeConfiguration<Reservation>
         // Stored as text, such as "Active", so the table is readable in SQL without a lookup.
         reservation.Property(r => r.Status).HasConversion<string>().HasMaxLength(20).IsRequired();
 
+        // Finds the active reservations that have run out of time, oldest first.
+        reservation.HasIndex(r => new { r.Status, r.ExpiresAt });
+
         reservation.HasOne<Warehouse>().WithMany().HasForeignKey(r => r.WarehouseId).OnDelete(DeleteBehavior.Restrict);
         reservation.HasOne<Product>().WithMany().HasForeignKey(r => r.ProductId).OnDelete(DeleteBehavior.Restrict);
     }

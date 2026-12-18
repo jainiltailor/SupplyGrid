@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using SupplyGrid.Api.Catalogue;
 using SupplyGrid.Api.Database;
 
@@ -13,17 +14,21 @@ public static class ReservationEndpoints
 
         reservations.MapPost("/", CreateReservation)
             .WithSummary("Reserve stock for a customer")
-            .WithDescription("Holds 1 to 1,000 units of a product in one warehouse, so nobody else can buy them. Returns 400 for an invalid request, 404 for an unknown warehouse, or 409 if the warehouse does not have enough available.");
+            .WithDescription("Holds 1 to 1,000 units of a product in one warehouse, so nobody else can buy them, until expiresAt. Returns 400 for an invalid request, 404 for an unknown warehouse, or 409 if the warehouse does not have enough available.");
         reservations.MapGet("/{id:guid}", GetReservation)
             .WithSummary("Get one reservation")
             .WithDescription("Returns 404 if no reservation has this id.");
         reservations.MapPost("/{id:guid}/release", ReleaseReservation)
             .WithSummary("Release a reservation")
-            .WithDescription("Gives the units back so they can be sold again. Releasing a reservation that is already released changes nothing and returns it as it is.");
+            .WithDescription("Gives the units back so they can be sold again. Releasing a reservation that is already released or expired changes nothing and returns it as it is.");
     }
 
     private static async Task<Results<Created<ReservationResponse>, ValidationProblem, ProblemHttpResult>> CreateReservation(
-        CreateReservationRequest request, SupplyGridDbContext db, TimeProvider clock, CancellationToken cancellationToken)
+        CreateReservationRequest request,
+        SupplyGridDbContext db,
+        TimeProvider clock,
+        IOptions<ReservationOptions> options,
+        CancellationToken cancellationToken)
     {
         var errors = ReservationRules.Validate(request);
         if (errors.Count > 0)
@@ -65,7 +70,7 @@ public static class ReservationEndpoints
                 statusCode: StatusCodes.Status409Conflict);
         }
 
-        var reservation = new Reservation(warehouse.Id, product.Id, quantity, clock.GetUtcNow());
+        var reservation = new Reservation(warehouse.Id, product.Id, quantity, clock.GetUtcNow(), options.Value.HoldFor);
         db.Reservations.Add(reservation);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -90,26 +95,8 @@ public static class ReservationEndpoints
             return TypedResults.NotFound();
         }
 
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
-        // Only an active reservation can change to released, and SQL Server lets exactly one request
-        // make that change. If two releases arrive at once, the second updates nothing, so the units
-        // are given back once.
-        var now = clock.GetUtcNow();
-        var released = await db.Reservations
-            .Where(r => r.Id == id && r.Status == ReservationStatus.Active)
-            .ExecuteUpdateAsync(
-                s => s.SetProperty(r => r.Status, ReservationStatus.Released).SetProperty(r => r.ReleasedAt, now),
-                cancellationToken);
-
-        if (released == 1)
-        {
-            await db.StockLevels
-                .Where(s => s.WarehouseId == reservation.WarehouseId && s.ProductId == reservation.ProductId)
-                .ExecuteUpdateAsync(s => s.SetProperty(level => level.Reserved, level => level.Reserved - reservation.Quantity), cancellationToken);
-        }
-
-        await transaction.CommitAsync(cancellationToken);
+        // Does nothing if the reservation was already released or has expired, so the units go back once.
+        await ReservationRelease.TryReleaseAsync(db, reservation, ReservationStatus.Released, clock.GetUtcNow(), cancellationToken);
 
         return TypedResults.Ok((await FindReservation(db, id, cancellationToken))!);
     }
@@ -155,9 +142,10 @@ public static class ReservationEndpoints
              reservation.Quantity,
              reservation.Status.ToString(),
              reservation.CreatedAt,
+             reservation.ExpiresAt,
              reservation.ReleasedAt))
         .FirstOrDefaultAsync(cancellationToken);
 
     private static ReservationResponse ToResponse(Reservation reservation, string warehouseCode, string productCode) =>
-        new(reservation.Id, warehouseCode, productCode, reservation.Quantity, reservation.Status.ToString(), reservation.CreatedAt, reservation.ReleasedAt);
+        new(reservation.Id, warehouseCode, productCode, reservation.Quantity, reservation.Status.ToString(), reservation.CreatedAt, reservation.ExpiresAt, reservation.ReleasedAt);
 }

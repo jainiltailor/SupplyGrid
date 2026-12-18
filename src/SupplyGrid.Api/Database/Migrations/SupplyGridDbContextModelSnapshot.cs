@@ -59,6 +59,9 @@ namespace SupplyGrid.Api.Database.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<Guid>("ProductId")
                         .HasColumnType("uniqueidentifier");
 
@@ -81,6 +84,8 @@ namespace SupplyGrid.Api.Database.Migrations
                     b.HasIndex("ProductId");
 
                     b.HasIndex("WarehouseId");
+
+                    b.HasIndex("Status", "ExpiresAt");
 
                     b.ToTable("Reservations", null, t =>
                         {
