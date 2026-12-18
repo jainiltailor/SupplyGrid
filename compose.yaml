@@ -22,6 +22,9 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__Database: "Server=db;Database=SupplyGrid;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;Connect Timeout=5"
       Database__MigrateOnStartup: "true"
+      # Local logins use free development tokens, made with tools/New-DevToken.ps1.
+      Authentication__Mode: Development
+      Authentication__Development__SigningKey: ${DEV_TOKEN_SIGNING_KEY:?Add DEV_TOKEN_SIGNING_KEY to .env, see .env.example}
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:

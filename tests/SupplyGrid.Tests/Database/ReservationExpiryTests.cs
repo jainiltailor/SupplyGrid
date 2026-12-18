@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using SupplyGrid.Api.Inventory;
+using SupplyGrid.Tests.Security;
 
 namespace SupplyGrid.Tests.Database;
 
@@ -90,7 +91,7 @@ public class ReservationExpiryTests(SqlServerFixture database) : DatabaseTestBas
     {
         await StockAsync(10);
         await using var api = Database.Api.WithWebHostBuilder(builder => builder.UseSetting("Reservations:CheckEvery", "00:00:01"));
-        using var client = api.CreateClient();
+        using var client = api.CreateClient().LogInAs("Website");
         var reservation = (await (await client.PostAsJsonAsync("/reservations", new { warehouseCode = "NTH", productCode = "MUG-001", quantity = 4 }))
             .Content.ReadFromJsonAsync<ReservationResponse>())!;
 

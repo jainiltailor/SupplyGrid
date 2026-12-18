@@ -12,10 +12,12 @@ public static class ProductEndpoints
 
         products.MapGet("/", ListProducts)
             .WithSummary("List all products")
-            .WithDescription("Returns every product, sorted by code.");
+            .WithDescription("Returns every product, sorted by code. No login needed.")
+            .AllowAnonymous();
         products.MapGet("/{id:guid}", GetProduct)
             .WithSummary("Get one product")
-            .WithDescription("Returns 404 if no product has this id.");
+            .WithDescription("Returns 404 if no product has this id. No login needed.")
+            .AllowAnonymous();
         products.MapPost("/", CreateProduct)
             .WithSummary("Create a product")
             .WithDescription("Code: 3 to 20 letters, numbers and single hyphens, stored upper case. Name: up to 100 characters. Price: more than 0, at most 100,000, with up to 2 decimal places. Returns 400 listing every problem, or 409 if the code is already in use.");

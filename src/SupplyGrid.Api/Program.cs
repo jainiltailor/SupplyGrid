@@ -2,6 +2,7 @@ using SupplyGrid.Api.Catalogue;
 using SupplyGrid.Api.Database;
 using SupplyGrid.Api.Health;
 using SupplyGrid.Api.Inventory;
+using SupplyGrid.Api.Security;
 using Microsoft.Extensions.Options;
 using Scalar.AspNetCore;
 
@@ -25,7 +26,8 @@ builder.Services.AddOptions<ReservationOptions>()
     .ValidateOnStart();
 builder.Services.AddSingleton<IValidateOptions<ReservationOptions>, ReservationOptionsValidator>();
 builder.Services.AddHostedService<ReservationExpiryService>();
-builder.Services.AddOpenApi();
+builder.Services.AddLogin(builder.Configuration, builder.Environment);
+builder.Services.AddOpenApi(options => options.AddDocumentTransformer<BearerLoginDocumentTransformer>());
 builder.Services.AddHealthChecks()
     .AddCheck<DatabaseHealthCheck>("database");
 
@@ -40,14 +42,19 @@ app.UseExceptionHandler(new ExceptionHandlerOptions
 });
 app.UseStatusCodePages();
 
+// Reads the login token, then checks the caller may use the endpoint: 401 without a valid token,
+// 403 with a valid token but the wrong role.
+app.UseAuthentication();
+app.UseAuthorization();
+
 await app.MigrateDatabaseIfEnabledAsync();
 
 // API docs: the OpenAPI description at /openapi/v1.json and a page to try the endpoints at /scalar.
 // Local development only for now, so the docs are not public until the app is deployed on purpose.
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
-    app.MapScalarApiReference();
+    app.MapOpenApi().AllowAnonymous();
+    app.MapScalarApiReference().AllowAnonymous();
 }
 
 app.MapHealthEndpoint();
