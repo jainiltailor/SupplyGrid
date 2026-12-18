@@ -114,13 +114,22 @@ public static class ReservationEndpoints
         return TypedResults.Ok((await FindReservation(db, id, cancellationToken))!);
     }
 
-    // Holds the units in one SQL statement (Reserved = Reserved + n), so two reservations at the same
-    // moment are both counted. Returns false if the warehouse has never stocked this product.
+    // The "not enough stock" rule. Holds the units only if enough are available, and checks and
+    // changes the count in one SQL statement:
+    //
+    //   UPDATE StockLevels SET Reserved = Reserved + n
+    //   WHERE WarehouseId = @w AND ProductId = @p AND Quantity - Reserved >= n
+    //
+    // SQL Server locks the row while it runs, so two customers asking for the last unit at the same
+    // moment cannot both pass the check: the second sees the first one's reservation and updates nothing.
+    // Reading the available number first and updating afterwards would let both through.
+    // Returns false when there is not enough, including when the warehouse has never stocked the product.
     private static async Task<bool> HoldStock(
         SupplyGridDbContext db, Guid warehouseId, Guid productId, int quantity, CancellationToken cancellationToken)
     {
         var updated = await db.StockLevels
             .Where(s => s.WarehouseId == warehouseId && s.ProductId == productId)
+            .Where(s => s.Quantity - s.Reserved >= quantity)
             .ExecuteUpdateAsync(s => s.SetProperty(level => level.Reserved, level => level.Reserved + quantity), cancellationToken);
 
         return updated == 1;
