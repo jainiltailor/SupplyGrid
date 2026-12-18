@@ -20,6 +20,7 @@ builder.Services.AddDatabase(builder.Configuration);
 // The clock, injected so tests can control the time (reservation expiry in task 8 depends on it).
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.Configure<ReservationOptions>(builder.Configuration.GetSection(ReservationOptions.Section));
+builder.Services.AddHostedService<ReservationExpiryService>();
 builder.Services.AddOpenApi();
 builder.Services.AddHealthChecks()
     .AddCheck<DatabaseHealthCheck>("database");

@@ -95,26 +95,8 @@ public static class ReservationEndpoints
             return TypedResults.NotFound();
         }
 
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
-        // Only an active reservation can change to released, and SQL Server lets exactly one request
-        // make that change. If two releases arrive at once, the second updates nothing, so the units
-        // are given back once.
-        var now = clock.GetUtcNow();
-        var released = await db.Reservations
-            .Where(r => r.Id == id && r.Status == ReservationStatus.Active)
-            .ExecuteUpdateAsync(
-                s => s.SetProperty(r => r.Status, ReservationStatus.Released).SetProperty(r => r.ReleasedAt, now),
-                cancellationToken);
-
-        if (released == 1)
-        {
-            await db.StockLevels
-                .Where(s => s.WarehouseId == reservation.WarehouseId && s.ProductId == reservation.ProductId)
-                .ExecuteUpdateAsync(s => s.SetProperty(level => level.Reserved, level => level.Reserved - reservation.Quantity), cancellationToken);
-        }
-
-        await transaction.CommitAsync(cancellationToken);
+        // Does nothing if the reservation was already released or has expired, so the units go back once.
+        await ReservationRelease.TryReleaseAsync(db, reservation, ReservationStatus.Released, clock.GetUtcNow(), cancellationToken);
 
         return TypedResults.Ok((await FindReservation(db, id, cancellationToken))!);
     }
