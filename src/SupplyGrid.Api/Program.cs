@@ -2,6 +2,7 @@ using SupplyGrid.Api.Catalogue;
 using SupplyGrid.Api.Database;
 using SupplyGrid.Api.Health;
 using SupplyGrid.Api.Inventory;
+using Microsoft.Extensions.Options;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -19,7 +20,10 @@ builder.Services.AddDatabase(builder.Configuration);
 
 // The clock, injected so tests can control the time (reservation expiry in task 8 depends on it).
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.Configure<ReservationOptions>(builder.Configuration.GetSection(ReservationOptions.Section));
+builder.Services.AddOptions<ReservationOptions>()
+    .Bind(builder.Configuration.GetSection(ReservationOptions.Section))
+    .ValidateOnStart();
+builder.Services.AddSingleton<IValidateOptions<ReservationOptions>, ReservationOptionsValidator>();
 builder.Services.AddHostedService<ReservationExpiryService>();
 builder.Services.AddOpenApi();
 builder.Services.AddHealthChecks()
