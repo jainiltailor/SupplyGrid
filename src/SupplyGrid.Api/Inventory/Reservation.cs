@@ -7,6 +7,9 @@ public enum ReservationStatus
 
     // The units were given back and can be sold again.
     Released,
+
+    // Nobody confirmed the reservation in time, so the units were given back automatically.
+    Expired,
 }
 
 // Units of one product held in one warehouse for a customer, so nobody else can buy them.
@@ -17,7 +20,7 @@ public class Reservation
     {
     }
 
-    public Reservation(Guid warehouseId, Guid productId, int quantity, DateTimeOffset createdAt)
+    public Reservation(Guid warehouseId, Guid productId, int quantity, DateTimeOffset createdAt, TimeSpan holdFor)
     {
         Id = Guid.CreateVersion7();
         WarehouseId = warehouseId;
@@ -25,6 +28,7 @@ public class Reservation
         Quantity = quantity;
         Status = ReservationStatus.Active;
         CreatedAt = createdAt;
+        ExpiresAt = createdAt + holdFor;
     }
 
     public Guid Id { get; private set; }
@@ -38,6 +42,9 @@ public class Reservation
     public ReservationStatus Status { get; private set; }
 
     public DateTimeOffset CreatedAt { get; private set; }
+
+    // After this moment an active reservation is released automatically.
+    public DateTimeOffset ExpiresAt { get; private set; }
 
     public DateTimeOffset? ReleasedAt { get; private set; }
 }

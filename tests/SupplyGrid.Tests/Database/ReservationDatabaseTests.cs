@@ -19,6 +19,7 @@ public class ReservationDatabaseTests(SqlServerFixture database) : DatabaseTestB
         var reservation = (await response.Content.ReadFromJsonAsync<ReservationResponse>())!;
         Assert.Equal(("NTH", "MUG-001", 3, "Active"), (reservation.WarehouseCode, reservation.ProductCode, reservation.Quantity, reservation.Status));
         Assert.Null(reservation.ReleasedAt);
+        Assert.Equal(TimeSpan.FromMinutes(15), reservation.ExpiresAt - reservation.CreatedAt);
         Assert.Equal($"/reservations/{reservation.Id}", response.Headers.Location?.ToString());
         Assert.Equal(reservation, await Client.GetFromJsonAsync<ReservationResponse>($"/reservations/{reservation.Id}"));
 

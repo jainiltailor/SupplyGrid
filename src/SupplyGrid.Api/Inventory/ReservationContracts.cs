@@ -9,4 +9,5 @@ public record ReservationResponse(
     int Quantity,
     string Status,
     DateTimeOffset CreatedAt,
+    DateTimeOffset ExpiresAt,
     DateTimeOffset? ReleasedAt);
