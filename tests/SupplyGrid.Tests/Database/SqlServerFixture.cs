@@ -43,7 +43,7 @@ public sealed class SqlServerFixture : IAsyncLifetime
     {
         await using var scope = Api.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<SupplyGridDbContext>();
-        await db.Database.ExecuteSqlRawAsync("DELETE FROM StockLevels; DELETE FROM Products;");
+        await db.Database.ExecuteSqlRawAsync("DELETE FROM Reservations; DELETE FROM StockLevels; DELETE FROM Products;");
     }
 
     public async Task<T> WithDbAsync<T>(Func<SupplyGridDbContext, Task<T>> query)
