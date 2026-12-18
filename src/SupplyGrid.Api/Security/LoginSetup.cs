@@ -12,6 +12,16 @@ public static class LoginSetup
     {
         var options = configuration.GetSection(LoginOptions.Section).Get<LoginOptions>() ?? new LoginOptions();
 
+        // The settings are checked now, while the API starts, so a mistake stops it with a clear
+        // message instead of turning every request into an error later.
+        Action<JwtBearerOptions> useMode = options.Mode switch
+        {
+            LoginMode.Entra => UseEntra(options.Entra),
+            LoginMode.Development => UseDevelopmentTokens(options.Development, environment),
+            _ => throw new InvalidOperationException(
+                "Authentication:Mode must be Entra or Development. For docker compose, check that .env has DEV_TOKEN_SIGNING_KEY."),
+        };
+
         services
             .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             .AddJwtBearer(jwt =>
@@ -20,19 +30,7 @@ public static class LoginSetup
                 jwt.MapInboundClaims = false;
                 jwt.TokenValidationParameters.RoleClaimType = "roles";
                 jwt.TokenValidationParameters.NameClaimType = "name";
-
-                switch (options.Mode)
-                {
-                    case LoginMode.Entra:
-                        UseEntra(jwt, options.Entra);
-                        break;
-                    case LoginMode.Development:
-                        UseDevelopmentTokens(jwt, options.Development, environment);
-                        break;
-                    default:
-                        throw new InvalidOperationException(
-                            "Authentication:Mode must be Entra or Development. For docker compose, check that .env has DEV_TOKEN_SIGNING_KEY.");
-                }
+                useMode(jwt);
             });
 
         services.AddAuthorizationBuilder()
@@ -43,7 +41,7 @@ public static class LoginSetup
             .AddPolicy(Policies.CanManageStock, policy => policy.RequireRole(Roles.Staff, Roles.Manager));
     }
 
-    private static void UseEntra(JwtBearerOptions jwt, EntraLoginOptions entra)
+    private static Action<JwtBearerOptions> UseEntra(EntraLoginOptions entra)
     {
         if (string.IsNullOrWhiteSpace(entra.TenantId) || string.IsNullOrWhiteSpace(entra.Audience))
         {
@@ -52,11 +50,15 @@ public static class LoginSetup
 
         // The API downloads Entra's public signing keys from this address and checks every token
         // was signed by Entra, issued by this tenant and meant for this API.
-        jwt.Authority = $"{entra.Instance.TrimEnd('/')}/{entra.TenantId}/v2.0";
-        jwt.Audience = entra.Audience;
+        var authority = $"{entra.Instance.TrimEnd('/')}/{entra.TenantId}/v2.0";
+        return jwt =>
+        {
+            jwt.Authority = authority;
+            jwt.Audience = entra.Audience;
+        };
     }
 
-    private static void UseDevelopmentTokens(JwtBearerOptions jwt, DevelopmentLoginOptions development, IHostEnvironment environment)
+    private static Action<JwtBearerOptions> UseDevelopmentTokens(DevelopmentLoginOptions development, IHostEnvironment environment)
     {
         // A signing key anyone with the .env file can use must never protect a deployed API.
         if (!environment.IsDevelopment())
@@ -81,10 +83,13 @@ public static class LoginSetup
                 $"Authentication:Development:SigningKey must be at least {MinimumKeyBytes} random bytes written in base64. See .env.example.");
         }
 
-        jwt.TokenValidationParameters.ValidIssuer = LoginOptions.DevelopmentIssuer;
-        jwt.TokenValidationParameters.ValidAudience = LoginOptions.DevelopmentAudience;
-        jwt.TokenValidationParameters.IssuerSigningKey = new SymmetricSecurityKey(key);
-        jwt.TokenValidationParameters.ValidAlgorithms = [SecurityAlgorithms.HmacSha256];
-        jwt.TokenValidationParameters.ClockSkew = TimeSpan.FromSeconds(30);
+        return jwt =>
+        {
+            jwt.TokenValidationParameters.ValidIssuer = LoginOptions.DevelopmentIssuer;
+            jwt.TokenValidationParameters.ValidAudience = LoginOptions.DevelopmentAudience;
+            jwt.TokenValidationParameters.IssuerSigningKey = new SymmetricSecurityKey(key);
+            jwt.TokenValidationParameters.ValidAlgorithms = [SecurityAlgorithms.HmacSha256];
+            jwt.TokenValidationParameters.ClockSkew = TimeSpan.FromSeconds(30);
+        };
     }
 }
