@@ -17,10 +17,20 @@ You need [Docker Desktop](https://www.docker.com/products/docker-desktop/).
 
 3. Open http://localhost:8080/health
 
+## API docs
+
+While it runs locally, open http://localhost:8080/scalar to see every endpoint and try it in the browser. The OpenAPI description is at http://localhost:8080/openapi/v1.json.
+
 ## Run the tests
 
-You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and Docker Desktop running. The database tests start their own SQL Server in Docker and remove it afterwards.
 
 ```powershell
 dotnet test
+```
+
+To run only the quick tests that do not need Docker:
+
+```powershell
+dotnet test --filter "Category!=Database"
 ```
