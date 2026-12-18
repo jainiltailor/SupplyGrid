@@ -15,7 +15,7 @@ public static class StockEndpoints
             .WithDescription("The three warehouses: NTH (North), MID (Midlands) and STH (South).");
         warehouses.MapGet("/{warehouseCode}/stock", GetWarehouseStock)
             .WithSummary("See the stock in one warehouse")
-            .WithDescription("Lists every product the warehouse holds, sorted by product code. Returns 404 for an unknown warehouse code.");
+            .WithDescription("Lists every product the warehouse holds, sorted by product code, with the quantity on the shelf, how much is reserved and how much is available. Returns 404 for an unknown warehouse code.");
         warehouses.MapPost("/{warehouseCode}/stock", ReceiveStock)
             .WithSummary("Receive a delivery into a warehouse")
             .WithDescription("Adds 1 to 100,000 units of a product to the warehouse and returns the new quantity. Simultaneous deliveries are all counted.");
@@ -23,7 +23,7 @@ public static class StockEndpoints
         app.MapGet("/products/{productId:guid}/stock", GetProductStock)
             .WithTags("Warehouses and stock")
             .WithSummary("See where a product is stocked")
-            .WithDescription("Lists every warehouse, including those with none, and the total across all three.");
+            .WithDescription("Lists every warehouse, including those with none, with quantity, reserved and available, and the totals across all three.");
     }
 
     private static async Task<Ok<List<WarehouseResponse>>> ListWarehouses(
@@ -52,7 +52,7 @@ public static class StockEndpoints
                 join product in db.Products on stock.ProductId equals product.Id
                 where stock.WarehouseId == warehouse.Id
                 orderby product.Code
-                select new StockLineResponse(product.Code, product.Name, stock.Quantity))
+                select new StockLineResponse(product.Code, product.Name, stock.Quantity, stock.Reserved, stock.Quantity - stock.Reserved))
             .ToListAsync(cancellationToken);
 
         return TypedResults.Ok(new WarehouseStockResponse(warehouse.Code, warehouse.Name, lines));
@@ -68,17 +68,20 @@ public static class StockEndpoints
         }
 
         // Every warehouse is listed, including those with none, so staff can see where the stock is and where it is not.
-        var quantities = await db.StockLevels
+        var levels = await db.StockLevels
             .AsNoTracking()
             .Where(s => s.ProductId == productId)
-            .ToDictionaryAsync(s => s.WarehouseId, s => s.Quantity, cancellationToken);
+            .ToDictionaryAsync(s => s.WarehouseId, cancellationToken);
 
         var warehouses = await db.Warehouses.AsNoTracking().OrderBy(w => w.Code).ToListAsync(cancellationToken);
         var lines = warehouses
-            .Select(w => new ProductStockLineResponse(w.Code, w.Name, quantities.GetValueOrDefault(w.Id)))
+            .Select(w => levels.TryGetValue(w.Id, out var level)
+                ? new ProductStockLineResponse(w.Code, w.Name, level.Quantity, level.Reserved, level.Quantity - level.Reserved)
+                : new ProductStockLineResponse(w.Code, w.Name, 0, 0, 0))
             .ToList();
 
-        return TypedResults.Ok(new ProductStockResponse(product.Code, lines.Sum(l => l.Quantity), lines));
+        return TypedResults.Ok(new ProductStockResponse(
+            product.Code, lines.Sum(l => l.Quantity), lines.Sum(l => l.Reserved), lines.Sum(l => l.Available), lines));
     }
 
     private static async Task<Results<Ok<ReceiveStockResponse>, ValidationProblem, ProblemHttpResult>> ReceiveStock(

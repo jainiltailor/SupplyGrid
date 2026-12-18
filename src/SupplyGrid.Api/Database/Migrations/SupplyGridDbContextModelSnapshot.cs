@@ -61,6 +61,9 @@ namespace SupplyGrid.Api.Database.Migrations
                     b.Property<int>("Quantity")
                         .HasColumnType("int");
 
+                    b.Property<int>("Reserved")
+                        .HasColumnType("int");
+
                     b.HasKey("WarehouseId", "ProductId");
 
                     b.HasIndex("ProductId");
@@ -68,6 +71,10 @@ namespace SupplyGrid.Api.Database.Migrations
                     b.ToTable("StockLevels", null, t =>
                         {
                             t.HasCheckConstraint("CK_StockLevels_Quantity_NotNegative", "[Quantity] >= 0");
+
+                            t.HasCheckConstraint("CK_StockLevels_Reserved_NotAboveQuantity", "[Reserved] <= [Quantity]");
+
+                            t.HasCheckConstraint("CK_StockLevels_Reserved_NotNegative", "[Reserved] >= 0");
                         });
                 });
 
