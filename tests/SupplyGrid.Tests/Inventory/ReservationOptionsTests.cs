@@ -6,8 +6,8 @@ using SupplyGrid.Api.Inventory;
 
 namespace SupplyGrid.Tests.Inventory;
 
-public class ReservationOptionsTests(WebApplicationFactory<Program> factory)
-    : IClassFixture<WebApplicationFactory<Program>>
+public class ReservationOptionsTests(TestApiFactory factory)
+    : IClassFixture<TestApiFactory>
 {
     private readonly ReservationOptionsValidator validator = new();
 

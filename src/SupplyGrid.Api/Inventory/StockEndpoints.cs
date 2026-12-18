@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using SupplyGrid.Api.Catalogue;
 using SupplyGrid.Api.Database;
+using SupplyGrid.Api.Security;
 
 namespace SupplyGrid.Api.Inventory;
 
@@ -12,18 +13,22 @@ public static class StockEndpoints
         var warehouses = app.MapGroup("/warehouses").WithTags("Warehouses and stock");
         warehouses.MapGet("/", ListWarehouses)
             .WithSummary("List the warehouses")
-            .WithDescription("The three warehouses: NTH (North), MID (Midlands) and STH (South).");
+            .WithDescription("The three warehouses: NTH (North), MID (Midlands) and STH (South). Roles: Website, Staff or Manager.")
+            .RequireAuthorization(Policies.CanReserve);
         warehouses.MapGet("/{warehouseCode}/stock", GetWarehouseStock)
             .WithSummary("See the stock in one warehouse")
-            .WithDescription("Lists every product the warehouse holds, sorted by product code, with the quantity on the shelf, how much is reserved and how much is available. Returns 404 for an unknown warehouse code.");
+            .WithDescription("Lists every product the warehouse holds, sorted by product code, with the quantity on the shelf, how much is reserved and how much is available. Returns 404 for an unknown warehouse code. Roles: Staff or Manager.")
+            .RequireAuthorization(Policies.CanManageStock);
         warehouses.MapPost("/{warehouseCode}/stock", ReceiveStock)
             .WithSummary("Receive a delivery into a warehouse")
-            .WithDescription("Adds 1 to 100,000 units of a product to the warehouse and returns the new quantity. Simultaneous deliveries are all counted.");
+            .WithDescription("Adds 1 to 100,000 units of a product to the warehouse and returns the new quantity. Simultaneous deliveries are all counted. Roles: Staff or Manager.")
+            .RequireAuthorization(Policies.CanManageStock);
 
         app.MapGet("/products/{productId:guid}/stock", GetProductStock)
             .WithTags("Warehouses and stock")
             .WithSummary("See where a product is stocked")
-            .WithDescription("Lists every warehouse, including those with none, with quantity, reserved and available, and the totals across all three.");
+            .WithDescription("Lists every warehouse, including those with none, with quantity, reserved and available, and the totals across all three. Roles: Website, Staff or Manager.")
+            .RequireAuthorization(Policies.CanReserve);
     }
 
     private static async Task<Ok<List<WarehouseResponse>>> ListWarehouses(

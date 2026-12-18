@@ -1,11 +1,10 @@
 using System.Net;
 using System.Text.Json;
-using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace SupplyGrid.Tests.Docs;
 
-public class ApiDocsTests(WebApplicationFactory<Program> factory)
-    : IClassFixture<WebApplicationFactory<Program>>
+public class ApiDocsTests(TestApiFactory factory)
+    : IClassFixture<TestApiFactory>
 {
     // /health is left out on purpose: it is for monitoring tools, not for people using the API.
     [Fact]

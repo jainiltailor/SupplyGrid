@@ -17,9 +17,22 @@ You need [Docker Desktop](https://www.docker.com/products/docker-desktop/).
 
 3. Open http://localhost:8080/health
 
+## Log in locally
+
+Most endpoints need a login token with a role: **Website** (check stock and reserve), **Staff** (also receive stock) or **Manager** (everything, including creating products). `/health` and the product list are public.
+
+A deployed API uses Microsoft Entra ID. Locally, make a free development token instead. It uses `DEV_TOKEN_SIGNING_KEY` from `.env` (see `.env.example`):
+
+```powershell
+$token = .\tools\New-DevToken.ps1 -Role Staff
+Invoke-RestMethod http://localhost:8080/warehouses/NTH/stock -Headers @{ Authorization = "Bearer $token" }
+```
+
+A request without a valid token gets 401, and a token without the right role gets 403.
+
 ## API docs
 
-While it runs locally, open http://localhost:8080/scalar to see every endpoint and try it in the browser. The OpenAPI description is at http://localhost:8080/openapi/v1.json.
+While it runs locally, open http://localhost:8080/scalar to see every endpoint and try it in the browser. To call a protected endpoint, paste a token from `tools/New-DevToken.ps1` into the page's authentication box. The OpenAPI description is at http://localhost:8080/openapi/v1.json.
 
 ## Run the tests
 

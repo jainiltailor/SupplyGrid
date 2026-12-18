@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using SupplyGrid.Api.Catalogue;
 using SupplyGrid.Api.Database;
+using SupplyGrid.Api.Security;
 
 namespace SupplyGrid.Api.Inventory;
 
@@ -10,7 +11,8 @@ public static class ReservationEndpoints
 {
     public static void MapReservationEndpoints(this IEndpointRouteBuilder app)
     {
-        var reservations = app.MapGroup("/reservations").WithTags("Reservations");
+        // Every reservation endpoint needs the Website, Staff or Manager role.
+        var reservations = app.MapGroup("/reservations").WithTags("Reservations").RequireAuthorization(Policies.CanReserve);
 
         reservations.MapPost("/", CreateReservation)
             .WithSummary("Reserve stock for a customer")

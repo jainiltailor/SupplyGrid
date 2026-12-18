@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using SupplyGrid.Api.Catalogue;
+using SupplyGrid.Tests.Security;
 
 namespace SupplyGrid.Tests.Database;
 
@@ -9,12 +10,14 @@ public abstract class DatabaseTestBase(SqlServerFixture database) : IAsyncLifeti
 {
     protected SqlServerFixture Database { get; } = database;
 
+    // Logged in as a manager, who may use every endpoint, so these tests focus on the database.
+    // Who may do what is tested separately.
     protected HttpClient Client { get; private set; } = null!;
 
     public async Task InitializeAsync()
     {
         await Database.ResetAsync();
-        Client = Database.Api.CreateClient();
+        Client = Database.Api.CreateClient().LogInAs("Manager");
     }
 
     public Task DisposeAsync()

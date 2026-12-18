@@ -8,8 +8,8 @@ using SupplyGrid.Api.Health;
 
 namespace SupplyGrid.Tests.Health;
 
-public class HealthEndpointTests(WebApplicationFactory<Program> factory)
-    : IClassFixture<WebApplicationFactory<Program>>
+public class HealthEndpointTests(TestApiFactory factory)
+    : IClassFixture<TestApiFactory>
 {
     [Fact]
     public async Task Health_returns_ok_when_the_database_is_available()

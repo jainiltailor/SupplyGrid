@@ -4,6 +4,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SupplyGrid.Api.Database;
+using SupplyGrid.Tests.Security;
 using Testcontainers.MsSql;
 
 namespace SupplyGrid.Tests.Database;
@@ -59,6 +60,9 @@ public sealed class ApiFactory(string connectionString) : WebApplicationFactory<
     {
         builder.UseSetting("ConnectionStrings:Database", connectionString);
         builder.UseSetting("Database:MigrateOnStartup", "true");
+        builder.UseEnvironment("Development");
+        builder.UseSetting("Authentication:Mode", "Development");
+        builder.UseSetting("Authentication:Development:SigningKey", TestTokens.SigningKey);
     }
 }
 

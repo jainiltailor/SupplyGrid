@@ -10,7 +10,8 @@ public static class HealthEndpoint
 
     public static void MapHealthEndpoint(this IEndpointRouteBuilder app)
     {
-        app.MapHealthChecks("/health", new HealthCheckOptions { ResponseWriter = WriteResponse });
+        // Public, so monitoring tools can check the API without logging in. It shows no stock or customer data.
+        app.MapHealthChecks("/health", new HealthCheckOptions { ResponseWriter = WriteResponse }).AllowAnonymous();
     }
 
     private static Task WriteResponse(HttpContext context, HealthReport report)
