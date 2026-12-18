@@ -2,6 +2,7 @@ using SupplyGrid.Api.Catalogue;
 using SupplyGrid.Api.Database;
 using SupplyGrid.Api.Health;
 using SupplyGrid.Api.Inventory;
+using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -15,6 +16,7 @@ builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = 
     }
 });
 builder.Services.AddDatabase(builder.Configuration);
+builder.Services.AddOpenApi();
 builder.Services.AddHealthChecks()
     .AddCheck<DatabaseHealthCheck>("database");
 
@@ -30,6 +32,14 @@ app.UseExceptionHandler(new ExceptionHandlerOptions
 app.UseStatusCodePages();
 
 await app.MigrateDatabaseIfEnabledAsync();
+
+// API docs: the OpenAPI description at /openapi/v1.json and a page to try the endpoints at /scalar.
+// Local development only for now, so the docs are not public until the app is deployed on purpose.
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();
+    app.MapScalarApiReference();
+}
 
 app.MapHealthEndpoint();
 app.MapProductEndpoints();

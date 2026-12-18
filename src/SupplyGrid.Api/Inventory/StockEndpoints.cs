@@ -10,11 +10,20 @@ public static class StockEndpoints
     public static void MapStockEndpoints(this IEndpointRouteBuilder app)
     {
         var warehouses = app.MapGroup("/warehouses").WithTags("Warehouses and stock");
-        warehouses.MapGet("/", ListWarehouses);
-        warehouses.MapGet("/{warehouseCode}/stock", GetWarehouseStock);
-        warehouses.MapPost("/{warehouseCode}/stock", ReceiveStock);
+        warehouses.MapGet("/", ListWarehouses)
+            .WithSummary("List the warehouses")
+            .WithDescription("The three warehouses: NTH (North), MID (Midlands) and STH (South).");
+        warehouses.MapGet("/{warehouseCode}/stock", GetWarehouseStock)
+            .WithSummary("See the stock in one warehouse")
+            .WithDescription("Lists every product the warehouse holds, sorted by product code. Returns 404 for an unknown warehouse code.");
+        warehouses.MapPost("/{warehouseCode}/stock", ReceiveStock)
+            .WithSummary("Receive a delivery into a warehouse")
+            .WithDescription("Adds 1 to 100,000 units of a product to the warehouse and returns the new quantity. Simultaneous deliveries are all counted.");
 
-        app.MapGet("/products/{productId:guid}/stock", GetProductStock).WithTags("Warehouses and stock");
+        app.MapGet("/products/{productId:guid}/stock", GetProductStock)
+            .WithTags("Warehouses and stock")
+            .WithSummary("See where a product is stocked")
+            .WithDescription("Lists every warehouse, including those with none, and the total across all three.");
     }
 
     private static async Task<Ok<List<WarehouseResponse>>> ListWarehouses(
