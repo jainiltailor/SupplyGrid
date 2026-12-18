@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using SupplyGrid.Api.Database;
+using SupplyGrid.Api.Security;
 
 namespace SupplyGrid.Api.Catalogue;
 
@@ -20,7 +21,8 @@ public static class ProductEndpoints
             .AllowAnonymous();
         products.MapPost("/", CreateProduct)
             .WithSummary("Create a product")
-            .WithDescription("Code: 3 to 20 letters, numbers and single hyphens, stored upper case. Name: up to 100 characters. Price: more than 0, at most 100,000, with up to 2 decimal places. Returns 400 listing every problem, or 409 if the code is already in use.");
+            .WithDescription("Code: 3 to 20 letters, numbers and single hyphens, stored upper case. Name: up to 100 characters. Price: more than 0, at most 100,000, with up to 2 decimal places. Returns 400 listing every problem, or 409 if the code is already in use. Role: Manager.")
+            .RequireAuthorization(Policies.CanManageCatalogue);
     }
 
     private static async Task<Ok<List<ProductResponse>>> ListProducts(

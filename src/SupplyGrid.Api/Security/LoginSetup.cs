@@ -38,7 +38,10 @@ public static class LoginSetup
             // can never be left open by mistake.
             .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
             .AddPolicy(Policies.CanReserve, policy => policy.RequireRole(Roles.Website, Roles.Staff, Roles.Manager))
-            .AddPolicy(Policies.CanManageStock, policy => policy.RequireRole(Roles.Staff, Roles.Manager));
+            .AddPolicy(Policies.CanManageStock, policy => policy.RequireRole(Roles.Staff, Roles.Manager))
+            // Only managers change the catalogue. A product's code and price are used by every order, so a
+            // wrong price or a duplicate product would affect sales, not just one warehouse.
+            .AddPolicy(Policies.CanManageCatalogue, policy => policy.RequireRole(Roles.Manager));
     }
 
     private static Action<JwtBearerOptions> UseEntra(EntraLoginOptions entra)

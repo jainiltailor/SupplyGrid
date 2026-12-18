@@ -45,4 +45,18 @@ public class AccessDatabaseTests(SqlServerFixture database) : DatabaseTestBase(d
         Assert.Equal(HttpStatusCode.Created,
             (await staff.PostAsJsonAsync("/reservations", new { warehouseCode = "NTH", productCode = "MUG-001", quantity = 1 })).StatusCode);
     }
+
+    [Fact]
+    public async Task A_manager_can_create_a_product_and_staff_cannot()
+    {
+        using var staff = Database.Api.CreateClient().LogInAs(Roles.Staff);
+        using var manager = Database.Api.CreateClient().LogInAs(Roles.Manager);
+
+        var refused = await staff.PostAsJsonAsync("/products", new { code = "MUG-001", name = "Stoneware mug", price = 12.50m });
+        var created = await manager.PostAsJsonAsync("/products", new { code = "MUG-001", name = "Stoneware mug", price = 12.50m });
+
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        Assert.Single(await Client.GetFromJsonAsync<List<ProductResponse>>("/products") ?? []);
+    }
 }
