@@ -46,3 +46,16 @@ public class OrderRulesTests
         Assert.Equal(["Each reservation can appear only once."], errors["reservationIds"]);
     }
 }
+
+public class CancellationRuleTests
+{
+    [Theory]
+    [InlineData(OrderStatus.Placed, true)]
+    [InlineData(OrderStatus.Confirmed, true)]
+    [InlineData(OrderStatus.Dispatched, false)]
+    [InlineData(OrderStatus.Cancelled, false)]
+    public void An_order_can_be_cancelled_until_it_is_dispatched(OrderStatus status, bool allowed)
+    {
+        Assert.Equal(allowed, OrderRules.CanBeCancelled(status));
+    }
+}

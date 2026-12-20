@@ -28,6 +28,46 @@ public static class OrderEndpoints
             .RequireAuthorization(Policies.CanManageStock)
             .WithSummary("Dispatch a confirmed order")
             .WithDescription("Moves a confirmed order to Dispatched and takes its items off the shelf. Dispatching it again changes nothing. Returns 409 if the order is not confirmed yet or is cancelled, or 404 if no order has this id. Roles: Staff or Manager.");
+        orders.MapPost("/{id:guid}/cancel", CancelOrder)
+            .RequireAuthorization(Policies.CanReserve)
+            .WithSummary("Cancel an order")
+            .WithDescription("Cancels a placed or confirmed order and gives its stock back. Cancelling it again changes nothing. Returns 409 if the order is already dispatched, or 404 if no order has this id. Roles: Website, Staff or Manager.");
+    }
+
+    private static async Task<Results<Ok<OrderResponse>, NotFound, ProblemHttpResult>> CancelOrder(
+        Guid id, SupplyGridDbContext db, TimeProvider clock, CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow();
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        // Checked and changed in one statement, so a cancel and a dispatch at the same moment cannot both win.
+        var moved = await db.Orders
+            .Where(o => o.Id == id && OrderRules.CanBeCancelledFrom.Contains(o.Status))
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(o => o.Status, OrderStatus.Cancelled)
+                .SetProperty(o => o.CancelledAt, now), cancellationToken);
+
+        if (moved == 1)
+        {
+            // The items never left the shelf, so only the reserved count goes down and they are available again.
+            var lines = await db.Orders.AsNoTracking().Where(o => o.Id == id).SelectMany(o => o.Lines).ToListAsync(cancellationToken);
+            foreach (var line in lines)
+            {
+                await db.StockLevels
+                    .Where(s => s.WarehouseId == line.WarehouseId && s.ProductId == line.ProductId)
+                    .ExecuteUpdateAsync(s => s.SetProperty(level => level.Reserved, level => level.Reserved - line.Quantity), cancellationToken);
+            }
+
+            var reservationIds = lines.Select(l => l.ReservationId).ToList();
+            await db.Reservations
+                .Where(r => reservationIds.Contains(r.Id) && r.Status == ReservationStatus.Ordered)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(r => r.Status, ReservationStatus.Released)
+                    .SetProperty(r => r.ReleasedAt, now), cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return await StepResult(db, id, moved, OrderStatus.Cancelled, "cancelled", cancellationToken);
     }
 
     // An order only moves forward. Each step changes the status in one SQL statement that also checks the

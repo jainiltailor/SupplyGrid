@@ -7,6 +7,12 @@ public static class OrderRules
     // An order holds at most this many reservations, which is far more than one basket needs.
     public const int MaxReservationsPerOrder = 20;
 
+    // The cancellation rule: an order can be cancelled until it leaves the warehouse. Once it is dispatched
+    // the items are on their way to the customer, so stopping it is a return, not a cancellation.
+    public static readonly IReadOnlyList<OrderStatus> CanBeCancelledFrom = [OrderStatus.Placed, OrderStatus.Confirmed];
+
+    public static bool CanBeCancelled(OrderStatus status) => CanBeCancelledFrom.Contains(status);
+
     public static Dictionary<string, string[]> ValidatePlacement(PlaceOrderRequest request)
     {
         var errors = new Dictionary<string, string[]>();
