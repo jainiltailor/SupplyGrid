@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using SupplyGrid.Api.Catalogue;
 using SupplyGrid.Api.Inventory;
+using SupplyGrid.Api.Orders;
 
 namespace SupplyGrid.Api.Database;
 
@@ -13,6 +14,8 @@ public class SupplyGridDbContext(DbContextOptions<SupplyGridDbContext> options) 
     public DbSet<StockLevel> StockLevels => Set<StockLevel>();
 
     public DbSet<Reservation> Reservations => Set<Reservation>();
+
+    public DbSet<Order> Orders => Set<Order>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

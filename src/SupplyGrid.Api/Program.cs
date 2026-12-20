@@ -2,6 +2,7 @@ using SupplyGrid.Api.Catalogue;
 using SupplyGrid.Api.Database;
 using SupplyGrid.Api.Health;
 using SupplyGrid.Api.Inventory;
+using SupplyGrid.Api.Orders;
 using SupplyGrid.Api.Security;
 using Scalar.AspNetCore;
 
@@ -56,5 +57,6 @@ app.MapHealthEndpoint();
 app.MapProductEndpoints();
 app.MapStockEndpoints();
 app.MapReservationEndpoints();
+app.MapOrderEndpoints();
 
 app.Run();

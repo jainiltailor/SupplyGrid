@@ -10,6 +10,9 @@ public enum ReservationStatus
 
     // Nobody confirmed the reservation in time, so the units were given back automatically.
     Expired,
+
+    // The reservation is part of an order. It no longer expires, and only the order can give the units back.
+    Ordered,
 }
 
 // Units of one product held in one warehouse for a customer, so nobody else can buy them.

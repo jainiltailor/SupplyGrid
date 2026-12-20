@@ -23,6 +23,8 @@ public class AccessRulesTests(TestApiFactory factory) : IClassFixture<TestApiFac
         { "GET", $"/products/{AnyId}/stock" },
         { "POST", "/products" },
         { "POST", "/reservations" },
+        { "POST", "/orders" },
+        { "GET", $"/orders/{AnyId}" },
         { "GET", $"/reservations/{AnyId}" },
         { "POST", $"/reservations/{AnyId}/release" },
     };
