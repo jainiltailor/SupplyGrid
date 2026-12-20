@@ -19,6 +19,11 @@ public class ApiDocsTests(TestApiFactory factory)
         var paths = document.RootElement.GetProperty("paths").EnumerateObject().Select(p => p.Name).Order();
         Assert.Equal(
             [
+                "/orders",
+                "/orders/{id}",
+                "/orders/{id}/cancel",
+                "/orders/{id}/confirm",
+                "/orders/{id}/dispatch",
                 "/products",
                 "/products/{id}",
                 "/products/{productId}/stock",

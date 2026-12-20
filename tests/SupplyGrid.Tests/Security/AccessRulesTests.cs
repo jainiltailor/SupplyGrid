@@ -23,6 +23,11 @@ public class AccessRulesTests(TestApiFactory factory) : IClassFixture<TestApiFac
         { "GET", $"/products/{AnyId}/stock" },
         { "POST", "/products" },
         { "POST", "/reservations" },
+        { "POST", "/orders" },
+        { "GET", $"/orders/{AnyId}" },
+        { "POST", $"/orders/{AnyId}/confirm" },
+        { "POST", $"/orders/{AnyId}/cancel" },
+        { "POST", $"/orders/{AnyId}/dispatch" },
         { "GET", $"/reservations/{AnyId}" },
         { "POST", $"/reservations/{AnyId}/release" },
     };
@@ -42,6 +47,7 @@ public class AccessRulesTests(TestApiFactory factory) : IClassFixture<TestApiFac
     [Theory]
     [InlineData("GET", "/warehouses/NTH/stock")]
     [InlineData("POST", "/warehouses/NTH/stock")]
+    [InlineData("POST", "/orders/01a29323-5de1-7cb6-8136-691c9a7ed09f/dispatch")]
     public async Task The_website_cannot_see_or_receive_warehouse_stock(string method, string path)
     {
         var response = await factory.CreateClientAs(Roles.Website).SendAsync(Request(method, path));
