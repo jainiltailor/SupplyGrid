@@ -1,4 +1,6 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SupplyGrid.Api.Database;
 using SupplyGrid.Api.Inventory;
@@ -15,7 +17,7 @@ public static class OrderEndpoints
         orders.MapPost("/", PlaceOrder)
             .RequireAuthorization(Policies.CanReserve)
             .WithSummary("Place an order")
-            .WithDescription("Turns 1 to 20 active reservations into an order. The reservations stop expiring. Returns 400 for an invalid request, or 409 if a reservation has been released, has expired or is already in an order. Roles: Website, Staff or Manager.");
+            .WithDescription("Turns 1 to 20 active reservations into an order. The reservations stop expiring. Send an Idempotency-Key header, such as a new GUID, to make retries safe: the same key with the same request returns the first order again, with Idempotency-Replayed: true, instead of creating a second one. The same key with a different request returns 422. Returns 400 for an invalid request, or 409 if a reservation has been released, has expired or is already in an order. Roles: Website, Staff or Manager.");
         orders.MapGet("/{id:guid}", GetOrder)
             .RequireAuthorization(Policies.CanReserve)
             .WithSummary("Get one order")
@@ -143,12 +145,42 @@ public static class OrderEndpoints
     }
 
     private static async Task<Results<Created<OrderResponse>, ValidationProblem, ProblemHttpResult>> PlaceOrder(
-        PlaceOrderRequest request, SupplyGridDbContext db, TimeProvider clock, CancellationToken cancellationToken)
+        PlaceOrderRequest request,
+        [FromHeader(Name = IdempotencyRules.HeaderName)] string? idempotencyKey,
+        ClaimsPrincipal user,
+        HttpContext context,
+        SupplyGridDbContext db,
+        TimeProvider clock,
+        CancellationToken cancellationToken)
     {
+        // ASP.NET Core reads an empty header as no header. An empty key is a mistake on the caller's side, and
+        // treating it as no key would leave the caller unprotected without telling them, so it is refused.
+        if (idempotencyKey is null && context.Request.Headers.ContainsKey(IdempotencyRules.HeaderName))
+        {
+            idempotencyKey = string.Empty;
+        }
+
         var errors = OrderRules.ValidatePlacement(request);
+        if (IdempotencyRules.Validate(idempotencyKey) is { } keyError)
+        {
+            errors[IdempotencyRules.HeaderName] = [keyError];
+        }
+
+        var owner = IdempotencyRules.OwnerOf(user);
+        if (idempotencyKey is not null && owner is null)
+        {
+            errors[IdempotencyRules.HeaderName] = ["Your login token has no user id, so an Idempotency-Key cannot be used."];
+        }
+
         if (errors.Count > 0)
         {
             return TypedResults.ValidationProblem(errors, title: "The order is not valid.");
+        }
+
+        var fingerprint = IdempotencyRules.Fingerprint(request);
+        if (idempotencyKey is not null && await FindKey(db, owner!, idempotencyKey, cancellationToken) is { } earlier)
+        {
+            return await Replay(db, context, earlier, fingerprint, cancellationToken);
         }
 
         var ids = request.ReservationIds!;
@@ -162,6 +194,27 @@ public static class OrderEndpoints
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        // The key is claimed first, inside the transaction. A copy of this request arriving at the same moment
+        // waits here until this one finishes. If this one succeeds, the copy is refused as a duplicate and
+        // replays this order. If this one fails, the claim is rolled back and the copy is handled normally.
+        IdempotencyKey? claim = null;
+        if (idempotencyKey is not null)
+        {
+            claim = new IdempotencyKey(owner!, idempotencyKey, fingerprint, clock.GetUtcNow());
+            db.IdempotencyKeys.Add(claim);
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                db.ChangeTracker.Clear();
+                var winner = await FindKey(db, owner!, idempotencyKey, cancellationToken);
+                return await Replay(db, context, winner!, fingerprint, cancellationToken);
+            }
+        }
 
         // Each reservation changes from Active to Ordered in one SQL statement, so it can only be taken once:
         // by this order, by another order, by the customer releasing it, or by expiry, whichever is first.
@@ -179,7 +232,7 @@ public static class OrderEndpoints
 
         if (notActive.Count > 0)
         {
-            // Nothing is changed: every reservation taken above goes back to Active.
+            // Nothing is changed: every reservation taken above goes back to Active, and the key is freed.
             await transaction.RollbackAsync(cancellationToken);
             return TypedResults.Problem(
                 title: "A reservation cannot be ordered.",
@@ -193,10 +246,31 @@ public static class OrderEndpoints
         var order = new Order(request.CustomerReference!.Trim(), clock.GetUtcNow(), lines);
 
         db.Orders.Add(order);
+        claim?.Complete(order.Id);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
         return TypedResults.Created($"/orders/{order.Id}", (await FindOrder(db, order.Id, cancellationToken))!);
+    }
+
+    private static Task<IdempotencyKey?> FindKey(SupplyGridDbContext db, string owner, string key, CancellationToken cancellationToken) =>
+        db.IdempotencyKeys.AsNoTracking().FirstOrDefaultAsync(k => k.Owner == owner && k.Key == key, cancellationToken);
+
+    // A repeated request gets the first response again: the same order, 201 and its location, marked as a replay.
+    private static async Task<Results<Created<OrderResponse>, ValidationProblem, ProblemHttpResult>> Replay(
+        SupplyGridDbContext db, HttpContext context, IdempotencyKey earlier, string fingerprint, CancellationToken cancellationToken)
+    {
+        if (earlier.RequestFingerprint != fingerprint)
+        {
+            return TypedResults.Problem(
+                title: "This Idempotency-Key was used for a different order.",
+                detail: "Send a new Idempotency-Key for a new order. Reuse a key only to retry exactly the same request.",
+                statusCode: StatusCodes.Status422UnprocessableEntity);
+        }
+
+        context.Response.Headers[IdempotencyRules.ReplayedHeaderName] = "true";
+        var order = await FindOrder(db, earlier.OrderId!.Value, cancellationToken);
+        return TypedResults.Created($"/orders/{order!.Id}", order);
     }
 
     private static async Task<Results<Ok<OrderResponse>, NotFound>> GetOrder(
