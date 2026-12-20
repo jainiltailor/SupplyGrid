@@ -20,6 +20,86 @@ public static class OrderEndpoints
             .RequireAuthorization(Policies.CanReserve)
             .WithSummary("Get one order")
             .WithDescription("Returns 404 if no order has this id. Roles: Website, Staff or Manager.");
+        orders.MapPost("/{id:guid}/confirm", ConfirmOrder)
+            .RequireAuthorization(Policies.CanReserve)
+            .WithSummary("Confirm an order once it is paid for")
+            .WithDescription("Moves a placed order to Confirmed. Confirming it again changes nothing. Returns 409 if the order is dispatched or cancelled, or 404 if no order has this id. Roles: Website, Staff or Manager.");
+        orders.MapPost("/{id:guid}/dispatch", DispatchOrder)
+            .RequireAuthorization(Policies.CanManageStock)
+            .WithSummary("Dispatch a confirmed order")
+            .WithDescription("Moves a confirmed order to Dispatched and takes its items off the shelf. Dispatching it again changes nothing. Returns 409 if the order is not confirmed yet or is cancelled, or 404 if no order has this id. Roles: Staff or Manager.");
+    }
+
+    // An order only moves forward. Each step changes the status in one SQL statement that also checks the
+    // status it starts from, so two requests at the same moment cannot both make the same step.
+    private static async Task<Results<Ok<OrderResponse>, NotFound, ProblemHttpResult>> ConfirmOrder(
+        Guid id, SupplyGridDbContext db, TimeProvider clock, CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow();
+        var moved = await db.Orders
+            .Where(o => o.Id == id && o.Status == OrderStatus.Placed)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(o => o.Status, OrderStatus.Confirmed)
+                .SetProperty(o => o.ConfirmedAt, now), cancellationToken);
+
+        return await StepResult(db, id, moved, OrderStatus.Confirmed, "confirmed", cancellationToken);
+    }
+
+    private static async Task<Results<Ok<OrderResponse>, NotFound, ProblemHttpResult>> DispatchOrder(
+        Guid id, SupplyGridDbContext db, TimeProvider clock, CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow();
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        var moved = await db.Orders
+            .Where(o => o.Id == id && o.Status == OrderStatus.Confirmed)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(o => o.Status, OrderStatus.Dispatched)
+                .SetProperty(o => o.DispatchedAt, now), cancellationToken);
+
+        if (moved == 1)
+        {
+            // The items leave the shelf: they stop counting as stock and as reserved, in the same transaction.
+            var lines = await db.Orders.AsNoTracking().Where(o => o.Id == id).SelectMany(o => o.Lines).ToListAsync(cancellationToken);
+            foreach (var line in lines)
+            {
+                await db.StockLevels
+                    .Where(s => s.WarehouseId == line.WarehouseId && s.ProductId == line.ProductId)
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(level => level.Quantity, level => level.Quantity - line.Quantity)
+                        .SetProperty(level => level.Reserved, level => level.Reserved - line.Quantity), cancellationToken);
+            }
+
+            var reservationIds = lines.Select(l => l.ReservationId).ToList();
+            await db.Reservations
+                .Where(r => reservationIds.Contains(r.Id) && r.Status == ReservationStatus.Ordered)
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.Status, ReservationStatus.Dispatched), cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return await StepResult(db, id, moved, OrderStatus.Dispatched, "dispatched", cancellationToken);
+    }
+
+    // After a step: 200 if the order is now in the wanted status (also when a retry finds it already there),
+    // 404 if there is no such order, or 409 explaining why the step is not possible.
+    private static async Task<Results<Ok<OrderResponse>, NotFound, ProblemHttpResult>> StepResult(
+        SupplyGridDbContext db, Guid id, int moved, OrderStatus wanted, string verb, CancellationToken cancellationToken)
+    {
+        var order = await FindOrder(db, id, cancellationToken);
+        if (order is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        if (moved == 1 || order.Status == wanted.ToString())
+        {
+            return TypedResults.Ok(order);
+        }
+
+        return TypedResults.Problem(
+            title: $"The order cannot be {verb}.",
+            detail: $"The order is {order.Status}, so it cannot be {verb}.",
+            statusCode: StatusCodes.Status409Conflict);
     }
 
     private static async Task<Results<Created<OrderResponse>, ValidationProblem, ProblemHttpResult>> PlaceOrder(

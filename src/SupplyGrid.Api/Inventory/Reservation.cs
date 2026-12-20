@@ -13,6 +13,9 @@ public enum ReservationStatus
 
     // The reservation is part of an order. It no longer expires, and only the order can give the units back.
     Ordered,
+
+    // The order was dispatched, so the units have left the warehouse. They are no longer on the shelf or reserved.
+    Dispatched,
 }
 
 // Units of one product held in one warehouse for a customer, so nobody else can buy them.
