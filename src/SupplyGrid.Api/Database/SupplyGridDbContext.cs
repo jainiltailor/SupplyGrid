@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using SupplyGrid.Api.Audit;
 using SupplyGrid.Api.Catalogue;
 using SupplyGrid.Api.Inventory;
 using SupplyGrid.Api.Orders;
@@ -22,6 +23,8 @@ public class SupplyGridDbContext(DbContextOptions<SupplyGridDbContext> options) 
     public DbSet<OrderEvent> OrderEvents => Set<OrderEvent>();
 
     public DbSet<OrderNotification> OrderNotifications => Set<OrderNotification>();
+
+    public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

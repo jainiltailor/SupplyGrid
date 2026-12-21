@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SupplyGrid.Api.Audit;
 using SupplyGrid.Api.Database;
 using SupplyGrid.Api.Inventory;
 using SupplyGrid.Api.Security;
@@ -41,7 +42,7 @@ public static class OrderEndpoints
     }
 
     private static async Task<Results<Ok<OrderResponse>, NotFound, ProblemHttpResult>> CancelOrder(
-        Guid id, SupplyGridDbContext db, TimeProvider clock, CancellationToken cancellationToken)
+        Guid id, ClaimsPrincipal user, SupplyGridDbContext db, TimeProvider clock, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -70,7 +71,7 @@ public static class OrderEndpoints
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(r => r.Status, ReservationStatus.Released)
                     .SetProperty(r => r.ReleasedAt, now), cancellationToken);
-            await AddEventAsync(db, id, OrderEventType.Cancelled, now, cancellationToken);
+            await RecordAsync(db, id, OrderEventType.Cancelled, AuditAction.OrderCancelled, Actor.From(user), now, cancellationToken);
         }
 
         await transaction.CommitAsync(cancellationToken);
@@ -80,7 +81,7 @@ public static class OrderEndpoints
     // An order only moves forward. Each step changes the status in one SQL statement that also checks the
     // status it starts from, so two requests at the same moment cannot both make the same step.
     private static async Task<Results<Ok<OrderResponse>, NotFound, ProblemHttpResult>> ConfirmOrder(
-        Guid id, SupplyGridDbContext db, TimeProvider clock, CancellationToken cancellationToken)
+        Guid id, ClaimsPrincipal user, SupplyGridDbContext db, TimeProvider clock, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -92,7 +93,7 @@ public static class OrderEndpoints
 
         if (moved == 1)
         {
-            await AddEventAsync(db, id, OrderEventType.Confirmed, now, cancellationToken);
+            await RecordAsync(db, id, OrderEventType.Confirmed, AuditAction.OrderConfirmed, Actor.From(user), now, cancellationToken);
         }
 
         await transaction.CommitAsync(cancellationToken);
@@ -100,7 +101,7 @@ public static class OrderEndpoints
     }
 
     private static async Task<Results<Ok<OrderResponse>, NotFound, ProblemHttpResult>> DispatchOrder(
-        Guid id, SupplyGridDbContext db, TimeProvider clock, CancellationToken cancellationToken)
+        Guid id, ClaimsPrincipal user, SupplyGridDbContext db, TimeProvider clock, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -128,19 +129,29 @@ public static class OrderEndpoints
             await db.Reservations
                 .Where(r => reservationIds.Contains(r.Id) && r.Status == ReservationStatus.Ordered)
                 .ExecuteUpdateAsync(s => s.SetProperty(r => r.Status, ReservationStatus.Dispatched), cancellationToken);
-            await AddEventAsync(db, id, OrderEventType.Dispatched, now, cancellationToken);
+            await RecordAsync(db, id, OrderEventType.Dispatched, AuditAction.OrderDispatched, Actor.From(user), now, cancellationToken);
         }
 
         await transaction.CommitAsync(cancellationToken);
         return await StepResult(db, id, moved, OrderStatus.Dispatched, "dispatched", cancellationToken);
     }
 
-    // Saves the event in the caller's transaction, so it is saved only if the order change is.
-    // A step that changes nothing, such as a retry, writes no event.
-    private static async Task AddEventAsync(
-        SupplyGridDbContext db, Guid orderId, OrderEventType type, DateTimeOffset now, CancellationToken cancellationToken)
+    // Saves the event for the worker and the audit entry in the caller's transaction, so they are saved
+    // only if the order change is. A step that changes nothing, such as a retry, records nothing.
+    private static async Task RecordAsync(
+        SupplyGridDbContext db,
+        Guid orderId,
+        OrderEventType type,
+        AuditAction action,
+        Actor actor,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
     {
+        var order = (await FindOrder(db, orderId, cancellationToken))!;
+        var lines = string.Join(", ", order.Lines.Select(l => $"{l.Quantity} x {l.ProductCode} from {l.WarehouseCode}"));
+
         db.OrderEvents.Add(new OrderEvent(orderId, type, now));
+        db.AuditEntries.Add(new AuditEntry(action, actor, now, $"{order.CustomerReference}: {lines}") { OrderId = orderId });
         await db.SaveChangesAsync(cancellationToken);
     }
 
@@ -268,9 +279,9 @@ public static class OrderEndpoints
         var order = new Order(request.CustomerReference!.Trim(), clock.GetUtcNow(), lines);
 
         db.Orders.Add(order);
-        db.OrderEvents.Add(new OrderEvent(order.Id, OrderEventType.Placed, order.PlacedAt));
         claim?.Complete(order.Id);
         await db.SaveChangesAsync(cancellationToken);
+        await RecordAsync(db, order.Id, OrderEventType.Placed, AuditAction.OrderPlaced, Actor.From(user), order.PlacedAt, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
         return TypedResults.Created($"/orders/{order.Id}", (await FindOrder(db, order.Id, cancellationToken))!);

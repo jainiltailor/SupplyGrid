@@ -1,5 +1,7 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
+using SupplyGrid.Api.Audit;
 using SupplyGrid.Api.Database;
 using SupplyGrid.Api.Security;
 
@@ -46,7 +48,7 @@ public static class ProductEndpoints
     }
 
     private static async Task<Results<Created<ProductResponse>, ValidationProblem, ProblemHttpResult>> CreateProduct(
-        CreateProductRequest request, SupplyGridDbContext db, CancellationToken cancellationToken)
+        CreateProductRequest request, ClaimsPrincipal user, SupplyGridDbContext db, TimeProvider clock, CancellationToken cancellationToken)
     {
         var errors = ProductRules.Validate(request);
         if (errors.Count > 0)
@@ -64,6 +66,14 @@ public static class ProductEndpoints
 
         var product = new Product(code, ProductRules.NormaliseName(request.Name), request.Price!.Value);
         db.Products.Add(product);
+        db.AuditEntries.Add(new AuditEntry(
+            AuditAction.ProductCreated,
+            Actor.From(user),
+            clock.GetUtcNow(),
+            FormattableString.Invariant($"{product.Code}, {product.Name}, price {product.Price:0.00}"))
+        {
+            ProductId = product.Id,
+        });
 
         try
         {

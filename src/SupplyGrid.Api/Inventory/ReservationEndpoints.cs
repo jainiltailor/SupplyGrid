@@ -1,6 +1,8 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using SupplyGrid.Api.Audit;
 using SupplyGrid.Api.Catalogue;
 using SupplyGrid.Api.Database;
 using SupplyGrid.Api.Security;
@@ -27,6 +29,7 @@ public static class ReservationEndpoints
 
     private static async Task<Results<Created<ReservationResponse>, ValidationProblem, ProblemHttpResult>> CreateReservation(
         CreateReservationRequest request,
+        ClaimsPrincipal user,
         SupplyGridDbContext db,
         TimeProvider clock,
         IOptions<ReservationOptions> options,
@@ -74,6 +77,12 @@ public static class ReservationEndpoints
 
         var reservation = new Reservation(warehouse.Id, product.Id, quantity, clock.GetUtcNow(), options.Value.HoldFor);
         db.Reservations.Add(reservation);
+        db.AuditEntries.Add(new AuditEntry(
+            AuditAction.StockReserved, Actor.From(user), reservation.CreatedAt, $"{quantity} x {product.Code} in {warehouse.Code}")
+        {
+            ProductId = product.Id,
+            ReservationId = reservation.Id,
+        });
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
@@ -89,7 +98,7 @@ public static class ReservationEndpoints
     }
 
     private static async Task<Results<Ok<ReservationResponse>, NotFound>> ReleaseReservation(
-        Guid id, SupplyGridDbContext db, TimeProvider clock, CancellationToken cancellationToken)
+        Guid id, ClaimsPrincipal user, SupplyGridDbContext db, TimeProvider clock, CancellationToken cancellationToken)
     {
         var reservation = await db.Reservations.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
         if (reservation is null)
@@ -98,7 +107,7 @@ public static class ReservationEndpoints
         }
 
         // Does nothing if the reservation was already released or has expired, so the units go back once.
-        await ReservationRelease.TryReleaseAsync(db, reservation, ReservationStatus.Released, clock.GetUtcNow(), cancellationToken);
+        await ReservationRelease.TryReleaseAsync(db, reservation, ReservationStatus.Released, Actor.From(user), clock.GetUtcNow(), cancellationToken);
 
         return TypedResults.Ok((await FindReservation(db, id, cancellationToken))!);
     }
