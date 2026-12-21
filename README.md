@@ -40,6 +40,17 @@ Every order change saves an event in the same database transaction. A separate w
 
 If the worker stops in the middle of an event, the event is taken over 30 seconds after it was started, so it is not lost. An event that fails five times is left in the `OrderEvents` table with its last error.
 
+## Audit log
+
+Every change to the catalogue, the stock or an order records who made it, when, and what changed, in the same database transaction as the change. Managers can read it, newest first:
+
+```powershell
+$token = .\tools\New-DevToken.ps1 -Role Manager
+Invoke-RestMethod "http://localhost:8080/audit?productCode=MUG-001" -Headers @{ Authorization = "Bearer $token" }
+```
+
+Filter with `productCode` or `orderId`. A database trigger refuses to change or delete entries.
+
 ## Run the tests
 
 You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and Docker Desktop running. The database tests start their own SQL Server in Docker and remove it afterwards.
