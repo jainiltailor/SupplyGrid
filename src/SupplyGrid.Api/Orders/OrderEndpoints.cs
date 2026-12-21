@@ -66,6 +66,7 @@ public static class OrderEndpoints
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(r => r.Status, ReservationStatus.Released)
                     .SetProperty(r => r.ReleasedAt, now), cancellationToken);
+            await AddEventAsync(db, id, OrderEventType.Cancelled, now, cancellationToken);
         }
 
         await transaction.CommitAsync(cancellationToken);
@@ -78,12 +79,19 @@ public static class OrderEndpoints
         Guid id, SupplyGridDbContext db, TimeProvider clock, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var moved = await db.Orders
             .Where(o => o.Id == id && o.Status == OrderStatus.Placed)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(o => o.Status, OrderStatus.Confirmed)
                 .SetProperty(o => o.ConfirmedAt, now), cancellationToken);
 
+        if (moved == 1)
+        {
+            await AddEventAsync(db, id, OrderEventType.Confirmed, now, cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
         return await StepResult(db, id, moved, OrderStatus.Confirmed, "confirmed", cancellationToken);
     }
 
@@ -116,10 +124,20 @@ public static class OrderEndpoints
             await db.Reservations
                 .Where(r => reservationIds.Contains(r.Id) && r.Status == ReservationStatus.Ordered)
                 .ExecuteUpdateAsync(s => s.SetProperty(r => r.Status, ReservationStatus.Dispatched), cancellationToken);
+            await AddEventAsync(db, id, OrderEventType.Dispatched, now, cancellationToken);
         }
 
         await transaction.CommitAsync(cancellationToken);
         return await StepResult(db, id, moved, OrderStatus.Dispatched, "dispatched", cancellationToken);
+    }
+
+    // Saves the event in the caller's transaction, so it is saved only if the order change is.
+    // A step that changes nothing, such as a retry, writes no event.
+    private static async Task AddEventAsync(
+        SupplyGridDbContext db, Guid orderId, OrderEventType type, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        db.OrderEvents.Add(new OrderEvent(orderId, type, now));
+        await db.SaveChangesAsync(cancellationToken);
     }
 
     // After a step: 200 if the order is now in the wanted status (also when a retry finds it already there),
@@ -246,6 +264,7 @@ public static class OrderEndpoints
         var order = new Order(request.CustomerReference!.Trim(), clock.GetUtcNow(), lines);
 
         db.Orders.Add(order);
+        db.OrderEvents.Add(new OrderEvent(order.Id, OrderEventType.Placed, order.PlacedAt));
         claim?.Complete(order.Id);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
