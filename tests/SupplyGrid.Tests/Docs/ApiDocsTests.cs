@@ -24,6 +24,7 @@ public class ApiDocsTests(TestApiFactory factory)
                 "/orders/{id}/cancel",
                 "/orders/{id}/confirm",
                 "/orders/{id}/dispatch",
+                "/orders/{id}/notifications",
                 "/products",
                 "/products/{id}",
                 "/products/{productId}/stock",

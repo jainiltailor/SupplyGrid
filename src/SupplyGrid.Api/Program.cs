@@ -6,6 +6,13 @@ using SupplyGrid.Api.Orders;
 using SupplyGrid.Api.Security;
 using Scalar.AspNetCore;
 
+// The same app runs as the API or, in its own container, as the background worker.
+if (args.Contains(OrderEventWorker.Switch))
+{
+    await OrderEventWorker.RunAsync(args);
+    return;
+}
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Errors such as 400, 404 and 500 are returned as standard "problem details" JSON.

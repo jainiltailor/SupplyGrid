@@ -22,6 +22,10 @@ public static class OrderEndpoints
             .RequireAuthorization(Policies.CanReserve)
             .WithSummary("Get one order")
             .WithDescription("Returns 404 if no order has this id. Roles: Website, Staff or Manager.");
+        orders.MapGet("/{id:guid}/notifications", GetNotifications)
+            .RequireAuthorization(Policies.CanReserve)
+            .WithSummary("See the messages a customer received about an order")
+            .WithDescription("Oldest first. The background worker writes them, so a new message can take a few seconds to appear. Returns 404 if no order has this id. Roles: Website, Staff or Manager.");
         orders.MapPost("/{id:guid}/confirm", ConfirmOrder)
             .RequireAuthorization(Policies.CanReserve)
             .WithSummary("Confirm an order once it is paid for")
@@ -297,6 +301,22 @@ public static class OrderEndpoints
     {
         var order = await FindOrder(db, id, cancellationToken);
         return order is null ? TypedResults.NotFound() : TypedResults.Ok(order);
+    }
+
+    private static async Task<Results<Ok<List<OrderNotificationResponse>>, NotFound>> GetNotifications(
+        Guid id, SupplyGridDbContext db, CancellationToken cancellationToken)
+    {
+        if (!await db.Orders.AnyAsync(o => o.Id == id, cancellationToken))
+        {
+            return TypedResults.NotFound();
+        }
+
+        var notifications = await db.OrderNotifications.AsNoTracking()
+            .Where(n => n.OrderId == id)
+            .OrderBy(n => n.OccurredAt)
+            .Select(n => new OrderNotificationResponse(n.Type.ToString(), n.Message, n.OccurredAt, n.CreatedAt))
+            .ToListAsync(cancellationToken);
+        return TypedResults.Ok(notifications);
     }
 
     internal static async Task<OrderResponse?> FindOrder(SupplyGridDbContext db, Guid id, CancellationToken cancellationToken)

@@ -319,6 +319,44 @@ namespace SupplyGrid.Api.Database.Migrations
                         });
                 });
 
+            modelBuilder.Entity("SupplyGrid.Api.Orders.OrderNotification", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EventId")
+                        .IsUnique();
+
+                    b.HasIndex("OrderId", "OccurredAt");
+
+                    b.ToTable("OrderNotifications", (string)null);
+                });
+
             modelBuilder.Entity("SupplyGrid.Api.Inventory.Reservation", b =>
                 {
                     b.HasOne("SupplyGrid.Api.Catalogue.Product", null)
@@ -380,6 +418,15 @@ namespace SupplyGrid.Api.Database.Migrations
                     b.HasOne("SupplyGrid.Api.Inventory.Warehouse", null)
                         .WithMany()
                         .HasForeignKey("WarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SupplyGrid.Api.Orders.OrderNotification", b =>
+                {
+                    b.HasOne("SupplyGrid.Api.Orders.OrderEvent", null)
+                        .WithMany()
+                        .HasForeignKey("EventId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

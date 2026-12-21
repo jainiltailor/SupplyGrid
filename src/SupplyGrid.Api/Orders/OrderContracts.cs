@@ -4,6 +4,8 @@ public record PlaceOrderRequest(string? CustomerReference, IReadOnlyList<Guid>? 
 
 public record OrderLineResponse(Guid ReservationId, string WarehouseCode, string ProductCode, int Quantity);
 
+public record OrderNotificationResponse(string Type, string Message, DateTimeOffset OccurredAt, DateTimeOffset CreatedAt);
+
 public record OrderResponse(
     Guid Id,
     string CustomerReference,
