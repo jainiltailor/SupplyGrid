@@ -31,5 +31,22 @@ services:
       db:
         condition: service_healthy
 
+  # Handles order events in the background: the same image as the API, started as the worker.
+  worker:
+    build:
+      context: .
+      dockerfile: src/SupplyGrid.Api/Dockerfile
+    command: ["--worker"]
+    restart: unless-stopped
+    environment:
+      DOTNET_ENVIRONMENT: Development
+      ConnectionStrings__Database: "Server=db;Database=SupplyGrid;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;Connect Timeout=5"
+    depends_on:
+      db:
+        condition: service_healthy
+      # The API creates the tables when it starts. Until they exist, the worker keeps trying.
+      api:
+        condition: service_started
+
 volumes:
   db-data:

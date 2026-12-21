@@ -25,6 +25,7 @@ public class AccessRulesTests(TestApiFactory factory) : IClassFixture<TestApiFac
         { "POST", "/reservations" },
         { "POST", "/orders" },
         { "GET", $"/orders/{AnyId}" },
+        { "GET", $"/orders/{AnyId}/notifications" },
         { "POST", $"/orders/{AnyId}/confirm" },
         { "POST", $"/orders/{AnyId}/cancel" },
         { "POST", $"/orders/{AnyId}/dispatch" },

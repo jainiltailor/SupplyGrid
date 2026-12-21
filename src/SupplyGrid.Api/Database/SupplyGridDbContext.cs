@@ -19,6 +19,10 @@ public class SupplyGridDbContext(DbContextOptions<SupplyGridDbContext> options) 
 
     public DbSet<IdempotencyKey> IdempotencyKeys => Set<IdempotencyKey>();
 
+    public DbSet<OrderEvent> OrderEvents => Set<OrderEvent>();
+
+    public DbSet<OrderNotification> OrderNotifications => Set<OrderNotification>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         // Picks up every IEntityTypeConfiguration in this project, such as ProductConfiguration.
