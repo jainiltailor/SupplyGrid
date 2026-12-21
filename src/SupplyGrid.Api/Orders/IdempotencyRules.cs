@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using SupplyGrid.Api.Security;
 
 namespace SupplyGrid.Api.Orders;
 
@@ -9,7 +10,7 @@ public static class IdempotencyRules
     public const string HeaderName = "Idempotency-Key";
     public const string ReplayedHeaderName = "Idempotency-Replayed";
     public const int MaxKeyLength = 100;
-    public const int MaxOwnerLength = 100;
+    public const int MaxOwnerLength = Actor.MaxIdLength;
 
     // Returns an error message, or null if the key is fine. A missing key is allowed: the order is then
     // placed normally, without protection against being sent twice.
@@ -29,12 +30,8 @@ public static class IdempotencyRules
         return key.All(c => c is >= '!' and <= '~') ? null : $"{HeaderName} can only contain visible ASCII characters, with no spaces.";
     }
 
-    // Who the caller is: Entra's object id, or the token's subject for development tokens.
-    public static string? OwnerOf(ClaimsPrincipal user)
-    {
-        var owner = user.FindFirstValue("oid") ?? user.FindFirstValue("sub");
-        return owner is { Length: > 0 and <= MaxOwnerLength } ? owner : null;
-    }
+    // A key belongs to the user id in the login token.
+    public static string? OwnerOf(ClaimsPrincipal user) => Actor.IdOf(user);
 
     // The same order request always gives the same fingerprint; any change to it gives a different one.
     public static string Fingerprint(PlaceOrderRequest request)

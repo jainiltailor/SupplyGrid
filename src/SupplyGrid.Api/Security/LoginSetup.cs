@@ -30,6 +30,20 @@ public static class LoginSetup
                 jwt.MapInboundClaims = false;
                 jwt.TokenValidationParameters.RoleClaimType = "roles";
                 jwt.TokenValidationParameters.NameClaimType = "name";
+
+                // Every change is recorded with who made it, so a token that does not say who it is gets 401.
+                jwt.Events = new JwtBearerEvents
+                {
+                    OnTokenValidated = context =>
+                    {
+                        if (Actor.IdOf(context.Principal!) is null)
+                        {
+                            context.Fail("The token has no user id.");
+                        }
+
+                        return Task.CompletedTask;
+                    },
+                };
                 useMode(jwt);
             });
 
@@ -41,7 +55,9 @@ public static class LoginSetup
             .AddPolicy(Policies.CanManageStock, policy => policy.RequireRole(Roles.Staff, Roles.Manager))
             // Only managers change the catalogue. A product's code and price are used by every order, so a
             // wrong price or a duplicate product would affect sales, not just one warehouse.
-            .AddPolicy(Policies.CanManageCatalogue, policy => policy.RequireRole(Roles.Manager));
+            .AddPolicy(Policies.CanManageCatalogue, policy => policy.RequireRole(Roles.Manager))
+            // The history names the people who made each change, so only managers may read it.
+            .AddPolicy(Policies.CanReadAuditLog, policy => policy.RequireRole(Roles.Manager));
     }
 
     private static Action<JwtBearerOptions> UseEntra(EntraLoginOptions entra)

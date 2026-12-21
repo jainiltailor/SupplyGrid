@@ -20,4 +20,5 @@ public static class Policies
     public const string CanReserve = nameof(CanReserve);
     public const string CanManageStock = nameof(CanManageStock);
     public const string CanManageCatalogue = nameof(CanManageCatalogue);
+    public const string CanReadAuditLog = nameof(CanReadAuditLog);
 }

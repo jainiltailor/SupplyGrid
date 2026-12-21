@@ -1,3 +1,4 @@
+using SupplyGrid.Api.Audit;
 using SupplyGrid.Api.Catalogue;
 using SupplyGrid.Api.Database;
 using SupplyGrid.Api.Health;
@@ -65,5 +66,6 @@ app.MapProductEndpoints();
 app.MapStockEndpoints();
 app.MapReservationEndpoints();
 app.MapOrderEndpoints();
+app.MapAuditEndpoints();
 
 app.Run();

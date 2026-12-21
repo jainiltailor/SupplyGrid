@@ -1,5 +1,7 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
+using SupplyGrid.Api.Audit;
 using SupplyGrid.Api.Catalogue;
 using SupplyGrid.Api.Database;
 using SupplyGrid.Api.Security;
@@ -90,7 +92,12 @@ public static class StockEndpoints
     }
 
     private static async Task<Results<Ok<ReceiveStockResponse>, ValidationProblem, ProblemHttpResult>> ReceiveStock(
-        string warehouseCode, ReceiveStockRequest request, SupplyGridDbContext db, CancellationToken cancellationToken)
+        string warehouseCode,
+        ReceiveStockRequest request,
+        ClaimsPrincipal user,
+        SupplyGridDbContext db,
+        TimeProvider clock,
+        CancellationToken cancellationToken)
     {
         var errors = StockRules.ValidateReceipt(request);
         if (errors.Count > 0)
@@ -114,7 +121,17 @@ public static class StockEndpoints
         }
 
         var received = request.Quantity!.Value;
+
+        // The stock and the record of who received it are saved together or not at all.
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await AddStock(db, warehouse.Id, product.Id, received, cancellationToken);
+        db.AuditEntries.Add(new AuditEntry(
+            AuditAction.StockReceived, Actor.From(user), clock.GetUtcNow(), $"{received} x {product.Code} into {warehouse.Code}")
+        {
+            ProductId = product.Id,
+        });
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         var quantity = await db.StockLevels
             .AsNoTracking()

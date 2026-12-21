@@ -17,6 +17,7 @@ public class AccessRulesTests(TestApiFactory factory) : IClassFixture<TestApiFac
 
     public static TheoryData<string, string> ProtectedEndpoints => new()
     {
+        { "GET", "/audit" },
         { "GET", "/warehouses" },
         { "GET", "/warehouses/NTH/stock" },
         { "POST", "/warehouses/NTH/stock" },
@@ -55,6 +56,15 @@ public class AccessRulesTests(TestApiFactory factory) : IClassFixture<TestApiFac
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+    }
+
+    // The audit log names the people behind each change.
+    [Theory]
+    [InlineData(Roles.Website)]
+    [InlineData(Roles.Staff)]
+    public async Task Only_managers_can_read_the_audit_log(string role)
+    {
+        Assert.Equal(HttpStatusCode.Forbidden, (await factory.CreateClientAs(role).GetAsync("/audit")).StatusCode);
     }
 
     [Fact]

@@ -19,11 +19,17 @@ public static class TestTokens
         TimeSpan? validFor = null,
         string? signingKey = null,
         string issuer = LoginOptions.DevelopmentIssuer,
-        string audience = LoginOptions.DevelopmentAudience)
+        string audience = LoginOptions.DevelopmentAudience,
+        bool withUserId = true)
     {
         var now = DateTime.UtcNow;
         var expires = now + (validFor ?? TimeSpan.FromHours(1));
-        var claims = new List<Claim> { new("name", name), new("sub", Guid.NewGuid().ToString()) };
+        var claims = new List<Claim> { new("name", name) };
+        if (withUserId)
+        {
+            claims.Add(new Claim("sub", Guid.NewGuid().ToString()));
+        }
+
         claims.AddRange(roles.Select(role => new Claim("roles", role)));
 
         var descriptor = new SecurityTokenDescriptor
@@ -39,6 +45,12 @@ public static class TestTokens
         };
 
         return new JsonWebTokenHandler().CreateToken(descriptor);
+    }
+
+    public static HttpClient LogInAsPerson(this HttpClient client, string name, string role)
+    {
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Create([role], name));
+        return client;
     }
 
     public static HttpClient LogInAs(this HttpClient client, params string[] roles)

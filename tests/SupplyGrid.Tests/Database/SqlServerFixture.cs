@@ -40,11 +40,12 @@ public sealed class SqlServerFixture : IAsyncLifetime
     }
 
     // Empties the tables each test writes to, children first. The three warehouses stay, because the migration created them.
+    // The audit log refuses DELETE, so it is emptied with TRUNCATE, which its trigger does not see.
     public async Task ResetAsync()
     {
         await using var scope = Api.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<SupplyGridDbContext>();
-        await db.Database.ExecuteSqlRawAsync("DELETE FROM OrderNotifications; DELETE FROM OrderEvents; DELETE FROM IdempotencyKeys; DELETE FROM OrderLines; DELETE FROM Orders; DELETE FROM Reservations; DELETE FROM StockLevels; DELETE FROM Products;");
+        await db.Database.ExecuteSqlRawAsync("TRUNCATE TABLE AuditEntries; DELETE FROM OrderNotifications; DELETE FROM OrderEvents; DELETE FROM IdempotencyKeys; DELETE FROM OrderLines; DELETE FROM Orders; DELETE FROM Reservations; DELETE FROM StockLevels; DELETE FROM Products;");
     }
 
     public async Task<T> WithDbAsync<T>(Func<SupplyGridDbContext, Task<T>> query)

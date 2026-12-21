@@ -27,6 +27,13 @@ services:
       Authentication__Development__SigningKey: ${DEV_TOKEN_SIGNING_KEY:?Add DEV_TOKEN_SIGNING_KEY to .env, see .env.example}
     ports:
       - "127.0.0.1:8080:8080"
+    # The image has no curl, so bash asks for /health itself.
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q ' 200 ' <&3"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
     depends_on:
       db:
         condition: service_healthy
@@ -44,9 +51,10 @@ services:
     depends_on:
       db:
         condition: service_healthy
-      # The API creates the tables when it starts. Until they exist, the worker keeps trying.
+      # The API creates the database when it first starts, and SQL Server needs that database to itself
+      # for a moment. A worker connecting too early makes that step time out and the API stop.
       api:
-        condition: service_started
+        condition: service_healthy
 
 volumes:
   db-data:
