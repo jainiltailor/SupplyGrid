@@ -432,3 +432,4 @@ FodyWeavers.xsd
 *.tfplan
 terraform.tfvars
 crash.log
+loadtest/results/
