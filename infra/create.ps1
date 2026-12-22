@@ -43,6 +43,17 @@
   Write-Host 'Checked in Azure: the database is on the free offer and pauses when the free amount is used up.'
   Write-Host ''
   terraform output
+
+  # The deployment pipeline reads these repository variables. They are not secrets.
+  Write-Host ''
+  $answer = Read-Host 'Type yes to give the GitHub deployment pipeline these Azure ids as repository variables'
+  if ($answer -eq 'yes') {
+    $vars = terraform output -json github_variables | ConvertFrom-Json
+    foreach ($name in 'AZURE_CLIENT_ID', 'AZURE_TENANT_ID', 'AZURE_SUBSCRIPTION_ID') {
+      gh variable set $name --body $vars.$name
+      if ($LASTEXITCODE -ne 0) { Write-Host "Could not set $name. Set it under Settings > Secrets and variables > Actions > Variables."; break }
+    }
+  }
   Write-Host ''
   Write-Host 'SupplyGrid is in Azure. Remove everything with .\infra\destroy.ps1' -ForegroundColor Green
 }

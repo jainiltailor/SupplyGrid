@@ -31,7 +31,13 @@ variable "monthly_budget" {
 }
 
 variable "api_image" {
-  description = "The container image to run. Until task 16 publishes the SupplyGrid image, a small Microsoft sample runs instead."
+  description = "The image to start with. After that, every merge to main deploys a new one (.github/workflows/deploy.yml)."
   type        = string
-  default     = "mcr.microsoft.com/k8se/quickstart:latest"
+  default     = "ghcr.io/jainiltailor/supplygrid-api:latest"
+}
+
+variable "github_repository" {
+  description = "The GitHub repository allowed to deploy, as owner/name."
+  type        = string
+  default     = "jainiltailor/SupplyGrid"
 }

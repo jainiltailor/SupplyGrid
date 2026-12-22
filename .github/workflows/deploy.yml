@@ -1,0 +1,100 @@
+name: Deploy
+
+# Runs after CI passes on main: publishes the image, then updates the live app in Azure.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  # Lets you run it again by hand from the Actions tab, for example after creating Azure.
+  workflow_dispatch:
+
+permissions: {}
+
+# One deployment at a time, and the newest one wins.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/jainiltailor/supplygrid-api
+  RESOURCE_GROUP: rg-supplygrid
+  CONTAINER_APP: ca-supplygrid-api
+
+jobs:
+  image:
+    name: Publish image
+    # Only for pushes to main that passed CI, never for pull requests.
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Choose the tag
+        id: tag
+        run: echo "tag=$(git rev-parse --short=12 HEAD)" >> "$GITHUB_OUTPUT"
+
+      # GitHub's container registry is free for public images.
+      - name: Sign in to the GitHub container registry
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+
+      - name: Build and push
+        run: |
+          docker build --file src/SupplyGrid.Api/Dockerfile \
+            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+            --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
+            --tag "$IMAGE:${{ steps.tag.outputs.tag }}" --tag "$IMAGE:latest" .
+          docker push "$IMAGE:${{ steps.tag.outputs.tag }}"
+          docker push "$IMAGE:latest"
+
+  deploy:
+    name: Deploy to Azure
+    needs: image
+    # Skipped until infra/create.ps1 has created Azure and set these repository variables.
+    if: vars.AZURE_CLIENT_ID != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The production environment needs your approval before it runs.
+    environment:
+      name: production
+      url: ${{ steps.app.outputs.url }}
+    permissions:
+      id-token: write
+    steps:
+      # No secret: GitHub proves this run is from the production environment, and Azure trusts that.
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Update the app
+        run: |
+          az containerapp update --name "$CONTAINER_APP" --resource-group "$RESOURCE_GROUP" \
+            --image "$IMAGE:${{ needs.image.outputs.tag }}" --output none
+          az containerapp ingress update --name "$CONTAINER_APP" --resource-group "$RESOURCE_GROUP" \
+            --target-port 8080 --output none
+
+      - name: Find the address
+        id: app
+        run: echo "url=https://$(az containerapp show --name "$CONTAINER_APP" --resource-group "$RESOURCE_GROUP" --query properties.configuration.ingress.fqdn --output tsv)" >> "$GITHUB_OUTPUT"
+
+      # The app may have to wake up, and so may the database, which can take about a minute.
+      - name: Check the live app is healthy
+        run: |
+          for attempt in $(seq 1 30); do
+            status=$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 20 "${{ steps.app.outputs.url }}/health" || true)
+            echo "Attempt $attempt: $status"
+            if [ "$status" = "200" ]; then exit 0; fi
+            sleep 10
+          done
+          echo "The live app did not become healthy. Check its logs with: az containerapp logs show --name $CONTAINER_APP --resource-group $RESOURCE_GROUP"
+          exit 1
