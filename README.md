@@ -65,6 +65,8 @@ Filter with `productCode` or `orderId`. A database trigger refuses to change or 
 
 [infra/](infra/README.md) holds Terraform that creates SupplyGrid in Azure using only free allowances, and deletes it again, with one script each. See its README for what each resource costs.
 
+Every merge to main that passes CI publishes the image to GitHub's container registry and, after approval, deploys it to Azure and checks it is healthy. See [Deploy](infra/README.md#deploy).
+
 ## Run the tests
 
 You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and Docker Desktop running. The database tests start their own SQL Server in Docker and remove it afterwards.
