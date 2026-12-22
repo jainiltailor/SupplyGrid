@@ -83,6 +83,19 @@ run "everything_uses_a_free_allowance" {
   }
 }
 
+run "the_pipeline_can_only_deploy_from_production" {
+  command = plan
+
+  assert {
+    condition     = azurerm_role_assignment.deploy.role_definition_name == "Contributor"
+    error_message = "The pipeline gets Contributor on the Container App only (see github.tf)."
+  }
+  assert {
+    condition     = azuread_application_federated_identity_credential.github_production.subject == "repo:jainiltailor/SupplyGrid:environment:production"
+    error_message = "Only the production environment of this repository may sign in."
+  }
+}
+
 run "a_budget_over_20_is_refused" {
   command = plan
 

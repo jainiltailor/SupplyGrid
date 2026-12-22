@@ -17,7 +17,7 @@ locals {
     purpose = "portfolio prototype"
   }
 
-  # The Microsoft sample listens on port 80, SupplyGrid on 8080.
+  # SupplyGrid listens on 8080. The Microsoft sample image, useful for testing the setup, listens on 80.
   api_port = startswith(var.api_image, "mcr.microsoft.com/k8se/quickstart") ? 80 : 8080
 }
 
@@ -160,6 +160,11 @@ resource "azurerm_container_app" "api" {
         value = "true"
       }
     }
+  }
+
+  # The deployment pipeline changes the image on every release, so Terraform must not change it back.
+  lifecycle {
+    ignore_changes = [template[0].container[0].image]
   }
 }
 

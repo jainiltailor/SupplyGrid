@@ -12,6 +12,7 @@ Allowances are from Microsoft's documentation for [Container Apps billing](https
 | Azure SQL Database, free offer | 100,000 vCore seconds, 32 GB of data, 32 GB of backups | Pauses after 15 minutes without use, and **pauses instead of charging** when the free amount runs out | 0 |
 | Container Apps environment, identity, resource group, budget, Entra app registration | No charge | | 0 |
 | Container images | GitHub's container registry is free for public images | Used instead of Azure Container Registry, which costs about £4 a month | 0 |
+| Deployment pipeline | GitHub Actions is free for public repositories | Signs in with OpenID Connect, which is also free | 0 |
 
 **Not created, because they can cost money:** Log Analytics (stored logs), Azure Container Registry, dedicated workload profiles, a separate worker that never sleeps, and a remote Terraform state. Live logs work without Log Analytics: `az containerapp logs show --name ca-supplygrid-api --resource-group rg-supplygrid --follow`.
 
@@ -40,7 +41,16 @@ Allowances are from Microsoft's documentation for [Container Apps billing](https
 3. Copy `terraform.tfvars.example` to `terraform.tfvars` and fill in your subscription id and email.
 4. Run `.\infra\create.ps1`. Read the plan, then type `create`.
 
-Until task 16 publishes the SupplyGrid image, a small Microsoft sample page runs in its place.
+It starts with the latest image the deployment pipeline published. At the end, type `yes` to give the pipeline the Azure ids it needs as repository variables. They are not secrets.
+
+## Deploy
+
+Every merge to main that passes CI runs [deploy.yml](../.github/workflows/deploy.yml):
+
+1. **Publish image:** builds the API image and pushes it to `ghcr.io/jainiltailor/supplygrid-api`, tagged with the commit.
+2. **Deploy to Azure:** waits for your approval in the **production** environment, then updates the Container App to that image and checks that `/health` returns 200. It is skipped until Azure exists and the repository variables are set.
+
+**No secrets:** GitHub signs in to Azure with OpenID Connect. Entra trusts only runs of this repository's production environment, and that identity may change the Container App and nothing else.
 
 ## Delete
 
