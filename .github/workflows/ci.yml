@@ -46,3 +46,30 @@ jobs:
 
       - name: Build the API image
         run: docker build --file src/SupplyGrid.Api/Dockerfile .
+
+  terraform:
+    name: Terraform
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.17.3
+
+      # Checks the layout and the configuration without signing in to Azure, so it creates nothing.
+      - name: Check formatting
+        run: terraform fmt -check -recursive
+
+      - name: Validate
+        run: |
+          terraform init -backend=false -input=false
+          terraform validate
+
+      # Fails if any setting that decides the Azure cost is not the free one.
+      - name: Check every resource is free
+        run: terraform test
