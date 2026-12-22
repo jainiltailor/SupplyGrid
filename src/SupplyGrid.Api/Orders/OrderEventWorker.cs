@@ -1,4 +1,5 @@
 using SupplyGrid.Api.Database;
+using SupplyGrid.Api.Monitoring;
 
 namespace SupplyGrid.Api.Orders;
 
@@ -14,6 +15,7 @@ public sealed class OrderEventWorker(IServiceScopeFactory scopes, TimeProvider c
     public static async Task RunAsync(string[] args)
     {
         var builder = Host.CreateApplicationBuilder(args.Where(arg => arg != Switch).ToArray());
+        builder.AddTelemetry("supplygrid-worker");
         builder.Services.AddDatabase(builder.Configuration);
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddScoped<OrderEventProcessor>();

@@ -40,6 +40,16 @@ Every order change saves an event in the same database transaction. A separate w
 
 If the worker stops in the middle of an event, the event is taken over 30 seconds after it was started, so it is not lost. An event that fails five times is left in the `OrderEvents` table with its last error.
 
+## Monitoring
+
+`docker compose up` also starts the free Aspire dashboard at http://localhost:18888. It shows the logs, traces and metrics of the API and the worker, sent in the OpenTelemetry standard, so a deployed app can send the same data to Azure later.
+
+- **Errors:** a server error returns 500 with a `traceId`, such as `00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01`. The middle part is the trace id. Search for it under **Traces** or **Structured logs** to see the full error and every database call in that request. `docker compose logs api` shows the trace id on each line too.
+- **Slow requests:** a request slower than one second is logged as a warning, such as `Slow request: GET /orders/{id:guid} took 1500 ms`, and counted in the `supplygrid.http.slow_requests` metric. Change the limit with `Monitoring:SlowRequestAfter`.
+- **Worker:** each order event is its own trace, with counts of processed and failed events.
+
+The dashboard keeps data in memory only, so it is empty again after a restart.
+
 ## Audit log
 
 Every change to the catalogue, the stock or an order records who made it, when, and what changed, in the same database transaction as the change. Managers can read it, newest first:
