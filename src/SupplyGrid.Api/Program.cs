@@ -3,6 +3,7 @@ using SupplyGrid.Api.Catalogue;
 using SupplyGrid.Api.Database;
 using SupplyGrid.Api.Health;
 using SupplyGrid.Api.Inventory;
+using SupplyGrid.Api.Monitoring;
 using SupplyGrid.Api.Orders;
 using SupplyGrid.Api.Security;
 using Scalar.AspNetCore;
@@ -15,10 +16,18 @@ if (args.Contains(OrderEventWorker.Switch))
 }
 
 var builder = WebApplication.CreateBuilder(args);
+builder.AddTelemetry("supplygrid-api");
 
 // Errors such as 400, 404 and 500 are returned as standard "problem details" JSON.
 builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = context =>
 {
+    // A server error tells the caller nothing about the cause, but gives the trace id to find it in the logs.
+    if (context.ProblemDetails.Status == StatusCodes.Status500InternalServerError)
+    {
+        context.ProblemDetails.Detail =
+            "Something went wrong on our side. If you report it, include the traceId below so it can be found in the logs.";
+    }
+
     if (context.Exception is BadHttpRequestException)
     {
         context.ProblemDetails.Detail =
@@ -30,12 +39,16 @@ builder.Services.AddDatabase(builder.Configuration);
 // The clock, injected so tests can control the time (reservation expiry in task 8 depends on it).
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddReservations(builder.Configuration);
+builder.Services.AddMonitoring(builder.Configuration);
 builder.Services.AddLogin(builder.Configuration, builder.Environment);
 builder.Services.AddOpenApi(options => options.AddDocumentTransformer<BearerLoginDocumentTransformer>());
 builder.Services.AddHealthChecks()
     .AddCheck<DatabaseHealthCheck>("database");
 
 var app = builder.Build();
+
+// First, so the time it measures includes everything else, errors too.
+app.UseMiddleware<SlowRequestLogging>();
 
 // A request the API cannot read, such as "price": "cheap", is the caller's mistake (400), not a server error (500).
 app.UseExceptionHandler(new ExceptionHandlerOptions

@@ -25,6 +25,11 @@ services:
       # Local logins use free development tokens, made with tools/New-DevToken.ps1.
       Authentication__Mode: Development
       Authentication__Development__SigningKey: ${DEV_TOKEN_SIGNING_KEY:?Add DEV_TOKEN_SIGNING_KEY to .env, see .env.example}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://dashboard:18889
+      # Each log line in docker compose logs also shows its trace id, to match the traceId in an error response.
+      # The formatter must be named for its options to apply.
+      Logging__Console__FormatterName: simple
+      Logging__Console__FormatterOptions__IncludeScopes: "true"
     ports:
       - "127.0.0.1:8080:8080"
     # The image has no curl, so bash asks for /health itself.
@@ -47,6 +52,9 @@ services:
     restart: unless-stopped
     environment:
       DOTNET_ENVIRONMENT: Development
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://dashboard:18889
+      Logging__Console__FormatterName: simple
+      Logging__Console__FormatterOptions__IncludeScopes: "true"
       ConnectionStrings__Database: "Server=db;Database=SupplyGrid;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;Connect Timeout=5"
     depends_on:
       db:
@@ -55,6 +63,15 @@ services:
       # for a moment. A worker connecting too early makes that step time out and the API stop.
       api:
         condition: service_healthy
+
+  # Shows the logs, traces and metrics of the API and the worker at http://localhost:18888. Free, local only.
+  dashboard:
+    image: mcr.microsoft.com/dotnet/aspire-dashboard:13.2
+    environment:
+      # No login, because the page is only reachable from this computer (127.0.0.1).
+      ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS: "true"
+    ports:
+      - "127.0.0.1:18888:18888"
 
 volumes:
   db-data:

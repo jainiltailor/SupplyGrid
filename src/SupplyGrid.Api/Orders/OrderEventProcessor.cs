@@ -1,5 +1,8 @@
+using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using Microsoft.EntityFrameworkCore;
 using SupplyGrid.Api.Database;
+using SupplyGrid.Api.Monitoring;
 
 namespace SupplyGrid.Api.Orders;
 
@@ -14,6 +17,12 @@ public class OrderEventProcessor(SupplyGridDbContext db, TimeProvider clock, ILo
     public const int MaxAttempts = 5;
 
     private const int BatchSize = 20;
+
+    private static readonly Counter<long> Processed = TelemetrySetup.Meter.CreateCounter<long>(
+        "supplygrid.order_events.processed", description: "Order events turned into notifications.");
+
+    private static readonly Counter<long> Failed = TelemetrySetup.Meter.CreateCounter<long>(
+        "supplygrid.order_events.failed", description: "Attempts to handle an order event that failed.");
 
     // Handles the events that are waiting, oldest first, and returns how many it finished.
     public async Task<int> ProcessWaitingAsync(CancellationToken cancellationToken)
@@ -63,12 +72,27 @@ public class OrderEventProcessor(SupplyGridDbContext db, TimeProvider clock, ILo
     // Saves the notification and marks the event as done. Returns false if it failed or was taken over.
     public async Task<bool> TryFinishAsync(OrderEvent claimed, CancellationToken cancellationToken)
     {
+        // Each event is its own trace, with its database calls inside, so a slow or failing event can be found.
+        using var activity = TelemetrySetup.Activities.StartActivity("Handle order event");
+        activity?.SetTag("supplygrid.event.id", claimed.Id);
+        activity?.SetTag("supplygrid.event.type", claimed.Type.ToString());
+        activity?.SetTag("supplygrid.order.id", claimed.OrderId);
+        activity?.SetTag("supplygrid.event.attempt", claimed.Attempts);
         try
         {
-            return await FinishAsync(claimed, cancellationToken);
+            var finished = await FinishAsync(claimed, cancellationToken);
+            if (finished)
+            {
+                Processed.Add(1, new KeyValuePair<string, object?>("type", claimed.Type.ToString()));
+            }
+
+            return finished;
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
+            activity?.SetStatus(ActivityStatusCode.Error, exception.Message);
+            activity?.AddException(exception);
+            Failed.Add(1, new KeyValuePair<string, object?>("type", claimed.Type.ToString()));
             // One bad event must not stop the others. It is tried again when its lock runs out.
             db.ChangeTracker.Clear();
             await RecordFailureAsync(claimed, exception, cancellationToken);
