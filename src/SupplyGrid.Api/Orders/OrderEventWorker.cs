@@ -4,10 +4,24 @@ using SupplyGrid.Api.Monitoring;
 namespace SupplyGrid.Api.Orders;
 
 // Looks for waiting order events every two seconds, for as long as the worker runs.
+public static class OrderEventWorkerSetup
+{
+    public static void AddOrderEventWorker(this IServiceCollection services)
+    {
+        services.AddScoped<OrderEventProcessor>();
+        services.AddHostedService<OrderEventWorker>();
+    }
+}
+
 public sealed class OrderEventWorker(IServiceScopeFactory scopes, TimeProvider clock, ILogger<OrderEventWorker> logger) : BackgroundService
 {
     // Starting the app with this switch runs the worker instead of the API.
     public const string Switch = "--worker";
+
+    // Set to true to run the worker inside the API instead of on its own. Azure does this to stay within
+    // the free allowance: the API sleeps when nobody uses it, and so does the worker, which is fine because
+    // only the API creates order events. Locally, docker compose runs the worker in its own container.
+    public const string RunInApiSetting = "Worker:RunInApi";
 
     private static readonly TimeSpan CheckEvery = TimeSpan.FromSeconds(2);
 
@@ -18,8 +32,7 @@ public sealed class OrderEventWorker(IServiceScopeFactory scopes, TimeProvider c
         builder.AddTelemetry("supplygrid-worker");
         builder.Services.AddDatabase(builder.Configuration);
         builder.Services.AddSingleton(TimeProvider.System);
-        builder.Services.AddScoped<OrderEventProcessor>();
-        builder.Services.AddHostedService<OrderEventWorker>();
+        builder.Services.AddOrderEventWorker();
         await builder.Build().RunAsync();
     }
 

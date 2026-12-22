@@ -40,6 +40,10 @@ builder.Services.AddDatabase(builder.Configuration);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddReservations(builder.Configuration);
 builder.Services.AddMonitoring(builder.Configuration);
+if (builder.Configuration.GetValue<bool>(OrderEventWorker.RunInApiSetting))
+{
+    builder.Services.AddOrderEventWorker();
+}
 builder.Services.AddLogin(builder.Configuration, builder.Environment);
 builder.Services.AddOpenApi(options => options.AddDocumentTransformer<BearerLoginDocumentTransformer>());
 builder.Services.AddHealthChecks()
