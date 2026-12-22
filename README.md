@@ -67,6 +67,10 @@ Filter with `productCode` or `orderId`. A database trigger refuses to change or 
 
 Every merge to main that passes CI publishes the image to GitHub's container registry and, after approval, deploys it to Azure and checks it is healthy. See [Deploy](infra/README.md#deploy).
 
+## Load test
+
+95% of stock checks finish in under 200 ms up to about 1,000 a second on a laptop, and up to about 20 a second at the 0.25 vCPU used in Azure. See [the results](docs/LOAD_TEST.md), and run it again with `.\loadtest\run.ps1`.
+
 ## Run the tests
 
 You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and Docker Desktop running. The database tests start their own SQL Server in Docker and remove it afterwards.
