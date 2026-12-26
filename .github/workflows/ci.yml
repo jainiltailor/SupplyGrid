@@ -88,6 +88,7 @@ jobs:
       # The SQL every migration runs, in the form a deployment applies it. Nothing connects to a database.
       - name: Script the migrations
         run: |
+          dotnet restore src/SupplyGrid.Api
           dotnet tool restore
           dotnet ef migrations script --idempotent --project src/SupplyGrid.Api --output artifacts/migrations/all.sql
 
