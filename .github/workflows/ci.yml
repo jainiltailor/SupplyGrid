@@ -73,3 +73,27 @@ jobs:
       # Fails if any setting that decides the Azure cost is not the free one.
       - name: Check every resource is free
         run: terraform test
+
+  migrations:
+    name: Migration check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      # The SQL every migration runs, in the form a deployment applies it. Nothing connects to a database.
+      - name: Script the migrations
+        run: |
+          dotnet restore src/SupplyGrid.Api
+          dotnet tool restore
+          dotnet ef migrations script --idempotent --project src/SupplyGrid.Api --output artifacts/migrations/all.sql
+
+      # DbPilot fails the check on a high-risk change, such as a dropped column, and shows the others as warnings.
+      - name: Check them with DbPilot
+        uses: jainiltailor/DbPilot@v0.3.0
+        with:
+          path: artifacts/migrations/all.sql

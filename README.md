@@ -74,7 +74,7 @@ To start the app without the demo, run `docker compose up --build` and open http
 ## How it was built
 
 - **Plan:** [project brief](docs/PROJECT_BRIEF.md) with goals and targets, and [18 tasks](docs/TASKS.md) across four releases, v0.1.0 to v1.0.0.
-- **Process:** one GitHub issue and pull request per task. CI builds, runs every test, builds the Docker image and checks the Terraform before anything merges.
+- **Process:** one GitHub issue and pull request per task. CI builds, runs every test, builds the Docker image, checks the Terraform and checks the migration SQL for risky changes with [DbPilot](https://github.com/jainiltailor/DbPilot) before anything merges.
 - **Credit:** designed and reviewed by Jainil Tailor, and built with AI assistance.
 
 ## Details
